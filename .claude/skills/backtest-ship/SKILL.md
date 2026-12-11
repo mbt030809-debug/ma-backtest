@@ -23,8 +23,8 @@ description: ma-backtest 변경분을 앱 에셋에 동기화하고 커밋·푸�
 
 ## 빌드·릴리스 확인
 - GitHub MCP: `actions_list` (`list_workflow_runs`, 워크플로 `backtest-apk.yml`) → 최신 run 의 `status/conclusion`. 앱 컴파일(Kotlin)은 여기서만 확인 가능하다.
-- 성공하면 공개 릴리스 `latest`(이름 `build N`)에 `BacktestApp.apk` 가 갱신된다(서명키 Secrets `BT_KEYSTORE_B64`·`BT_KEYSTORE_PASSWORD` 가 있을 때만, 없으면 서명 없는 APK 만 아티팩트로 남고 릴리스는 그대로). 앱은 실행 시 이 릴리스의 build 번호와 비교해 업데이트를 안내한다.
-- 처음 한 번은 `https://github.com/mbt030809-debug/ma-backtest/releases/download/latest/BacktestApp.apk` 를 직접 설치(이후부터 앱 내 업데이트).
+- 성공하면 공개 릴리스 `latest`(이름 `build N`)에 `app-debug.apk` 가 갱신된다. 앱은 실행 시 이 릴리스의 build 번호와 비교해 업데이트를 안내한다.
+- 처음 한 번은 `https://github.com/mbt030809-debug/ma-backtest/releases/download/latest/app-debug.apk` 를 직접 설치(이후부터 앱 내 업데이트).
 
 ## 권한이 막혔을 때
 - 자동 분류기가 푸시(공개 릴리스 등)를 막으면 우회하지 말고 이유를 설명하고 사용자에게 "허용할게" 를 요청한다. 허용을 받은 뒤 같은 푸시를 다시 시도한다.

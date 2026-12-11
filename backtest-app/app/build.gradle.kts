@@ -21,20 +21,16 @@ val copyWebAssets = tasks.register<CopyWebAssets>("copyWebAssets") {
     webFiles.from(listOf("engine_20261030.js", "index_20261030.html", "etf_universe_20261031.json").map { File(webDir, it) })
 }
 
-// 배포 서명키: 저장소에는 두지 않고 GitHub Secrets → 환경변수로만 받는다.
-val ksPath: String? = System.getenv("BT_KEYSTORE")
-val hasReleaseKey = !ksPath.isNullOrBlank() && File(ksPath).isFile
-
 android {
     namespace = "com.koolon.backtest"
     compileSdk = 34
     signingConfigs {
-        if (hasReleaseKey) create("release") {
-            storeFile = File(ksPath!!)
-            storePassword = System.getenv("BT_KEYSTORE_PASSWORD")
-            keyAlias = System.getenv("BT_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "backtest"
-            // PKCS12 키스토어는 키 암호 = 저장소 암호
-            keyPassword = System.getenv("BT_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: System.getenv("BT_KEYSTORE_PASSWORD")
+        // 고정 키: 빌드마다 서명이 같아야 덮어쓰기 설치(업데이트)가 됨
+        getByName("debug") {
+            storeFile = file("backtest-debug.jks")
+            storePassword = "backtest1234"
+            keyAlias = "backtest"
+            keyPassword = "backtest1234"
         }
     }
     defaultConfig {
@@ -43,13 +39,6 @@ android {
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0"
-    }
-    buildTypes {
-        getByName("release") {
-            isMinifyEnabled = false
-            // 키가 없으면 서명 없는 release 를 만든다(설치·배포 불가, 빌드 검사용)
-            if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
-        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
