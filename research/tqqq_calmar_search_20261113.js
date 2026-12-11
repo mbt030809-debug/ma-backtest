@@ -5,7 +5,7 @@
 // 규칙: 종가 신호 → 다음 거래일 종가 체결(지연 1일), 수수료 0.08%, 양도세 22%(연 1회 정산·다음해 5/1 납부·마지막 날 전량 매도 가정),
 //       현금 이자 0%(보수적). 앱 엔진(backtest/engine_20261030.js)의 세금 규칙을 그대로 사용.
 const fs = require('fs'), path = require('path');
-const E = require(path.join(__dirname, '../backtest/engine_20261030.js'));
+const E = { ...require(path.join(__dirname, '../backtest/engine_20261030.js')), ...require('./events_engine_20261211.js') };
 const ARGS = process.argv.slice(2), arg = k => { const i = ARGS.indexOf(k); return i >= 0 ? ARGS[i + 1] : null; };
 const START = arg('--start') || '2012-01-03', FEE0 = +(arg('--fee') ?? 0.0008), TAX0 = +(arg('--tax') ?? 0.22), CASH0 = +(arg('--cash') ?? 0), FEE = FEE0, TAX = TAX0, CASH = CASH0;
 const SYMS = ['TQQQ', 'QQQ', '^VIX', 'TLT', 'GLD', 'IEF', 'SHY'];

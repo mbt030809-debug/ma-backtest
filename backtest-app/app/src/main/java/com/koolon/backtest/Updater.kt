@@ -56,6 +56,7 @@ object Updater {
             val cur = try { current(act) } catch (e: Exception) { 0L }
             val info = latest()
             act.runOnUiThread {
+                if (act.isFinishing || act.isDestroyed) return@runOnUiThread // 화면이 닫힌 뒤 대화상자를 띄우면 앱이 죽음
                 when {
                     info == null -> if (manual) Toast.makeText(act, "업데이트 확인 실패 (네트워크 확인)", Toast.LENGTH_LONG).show()
                     info.build > cur -> AlertDialog.Builder(act)

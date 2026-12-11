@@ -11,15 +11,16 @@ import java.time.ZoneOffset
 
 /** Yahoo Finance 일봉 시세 (앱 화면과 매일 알림이 같이 사용). */
 object Yahoo {
-    /** 반환: (JSON 시세, 종류) — 종류 adj=배당 재투자 반영 수정종가(총수익), close=가격만 */
-    fun prices(symbol: String, start: String, end: String): Pair<String, String> {
+    /** 반환: (JSON 시세, 종류) — 종류 adj=배당 재투자 반영 수정종가(총수익), close=가격만.
+     *  시간 제한(ms): 화면은 기본 20초, 알림 작업은 더 짧게(방송 수신 제한 시간 안에 끝내기 위해) */
+    fun prices(symbol: String, start: String, end: String, connectMs: Int = 20000, readMs: Int = 20000): Pair<String, String> {
         val p1 = LocalDate.parse(start).atStartOfDay().toEpochSecond(ZoneOffset.UTC)
         val p2 = LocalDate.parse(end).plusDays(1).atStartOfDay().toEpochSecond(ZoneOffset.UTC)
         val url = "https://query1.finance.yahoo.com/v8/finance/chart/${URLEncoder.encode(symbol, "utf-8")}" +
             "?period1=$p1&period2=$p2&interval=1d&events=div%2Csplits"
         val c = URL(url).openConnection() as HttpURLConnection
         c.setRequestProperty("User-Agent", "Mozilla/5.0")
-        c.connectTimeout = 20000; c.readTimeout = 20000
+        c.connectTimeout = connectMs; c.readTimeout = readMs
         val chart = try {
             if (c.responseCode != 200) error("Yahoo 응답 ${c.responseCode}")
             JSONObject(c.inputStream.bufferedReader().use { it.readText() }).getJSONObject("chart")

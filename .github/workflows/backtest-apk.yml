@@ -2,7 +2,12 @@ name: backtest-apk
 on:
   push:
     branches: ['**']
-    paths: ['backtest-app/**', '.github/workflows/backtest-apk.yml']
+    paths:
+      - 'backtest-app/**'
+      - 'backtest/engine_20261030.js'
+      - 'backtest/index_20261030.html'
+      - 'backtest/etf_universe_20261031.json'
+      - '.github/workflows/backtest-apk.yml'
   workflow_dispatch:
 permissions:
   contents: write
@@ -18,18 +23,45 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - run: gradle :app:assembleDebug --stacktrace
+      # 배포 서명키는 저장소에 두지 않는다: Secrets(BT_KEYSTORE_B64, BT_KEYSTORE_PASSWORD)가 있을 때만 서명
+      - name: 서명키 준비
+        id: key
+        env:
+          KS_B64: ${{ secrets.BT_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "BT_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "has=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::서명키 Secrets 가 없어 서명 없는 APK 만 만듭니다(릴리스 갱신 안 함)"
+            echo "has=0" >> "$GITHUB_OUTPUT"
+          fi
+      - run: gradle :app:assembleRelease --stacktrace
         working-directory: backtest-app
+        env:
+          BT_KEYSTORE_PASSWORD: ${{ secrets.BT_KEYSTORE_PASSWORD }}
+          BT_KEY_ALIAS: ${{ secrets.BT_KEY_ALIAS }}
+      - name: APK 이름 정리
+        run: |
+          d=backtest-app/app/build/outputs/apk/release
+          if [ -f "$d/app-release.apk" ]; then cp "$d/app-release.apk" BacktestApp.apk; else cp "$d/app-release-unsigned.apk" BacktestApp-unsigned.apk; fi
+          rm -f "$RUNNER_TEMP/release.jks"
       - uses: actions/upload-artifact@v4
         with:
           name: BacktestApp-apk
-          path: backtest-app/app/build/outputs/apk/debug/app-debug.apk
-      # 앱의 '실행 시 업데이트 확인'이 읽는 공개 릴리스(latest): 빌드 번호와 APK를 매번 갱신
+          path: BacktestApp*.apk
+      # 앱의 '실행 시 업데이트 확인'이 읽는 공개 릴리스(latest): 서명된 APK 만 올린다
+      - name: 옛 APK(공개 키로 서명된 app-debug.apk) 제거
+        if: github.ref == 'refs/heads/claude/backtest-app' && steps.key.outputs.has == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete-asset latest app-debug.apk --yes -R "${{ github.repository }}" || true
       - uses: softprops/action-gh-release@v2
-        if: github.ref == 'refs/heads/claude/backtest-app'
+        if: github.ref == 'refs/heads/claude/backtest-app' && steps.key.outputs.has == '1'
         with:
           tag_name: latest
           name: build ${{ github.run_number }}
           body: build=${{ github.run_number }}
-          files: backtest-app/app/build/outputs/apk/debug/app-debug.apk
+          files: BacktestApp.apk
           target_commitish: ${{ github.sha }}

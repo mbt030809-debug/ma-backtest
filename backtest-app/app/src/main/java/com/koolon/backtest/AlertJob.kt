@@ -60,7 +60,7 @@ object AlertJob {
             for (i in 0 until rules.length()) maxN = max(maxN, rules.getJSONObject(i).getInt("n"))
             val today = LocalDate.now(ET)
             val from = today.minusDays((maxN * 1.6).toLong() + 30).toString()
-            val (body, _) = Yahoo.prices(sig, from, today.toString())
+            val (body, _) = Yahoo.prices(sig, from, today.toString(), 10000, 15000)
             val arr = JSONArray(body); val n = arr.length()
             if (n < 3) return R.ERROR
             val dates = Array(n) { arr.getJSONArray(it).getString(0) }
@@ -74,7 +74,7 @@ object AlertJob {
                 val rdU = r.optInt("du", 0).let { if (it > 0) it else delay }; val rdD = r.optInt("dd", 0).let { if (it > 0) it else delay }
                 val fU = if (r.optString("fu", "c") == "o") "시가" else "종가"; val fD = if (r.optString("fd", "c") == "o") "시가" else "종가"
                 if (r.optBoolean("bottom", false)) { // 바닥 신호: 목표 주식 비중(t%)으로 조정
-                    val vb = JSONArray(Yahoo.prices("^VIX", from, today.toString()).first)
+                    val vb = JSONArray(Yahoo.prices("^VIX", from, today.toString(), 10000, 15000).first)
                     val vm = HashMap<String, Double>(); for (j in 0 until vb.length()) vm[vb.getJSONArray(j).getString(0)] = vb.getJSONArray(j).getDouble(1)
                     var lastV = Double.NaN; val vx = DoubleArray(n) { vm[dates[it]]?.also { v -> lastV = v } ?: lastV }
                     val mTh = r.optDouble("bm", -0.027); val gTh = r.optDouble("bg", 0.043); val t = r.optInt("t", 100)

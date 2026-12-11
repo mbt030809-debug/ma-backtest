@@ -133,9 +133,9 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
   await SR(p,DEF);
   ok(await p.evaluate(()=>document.querySelectorAll('#rulesBox .rc').length)===2&&await p.evaluate(()=>document.querySelectorAll('#rulesBox details.rcd').length)===2,'이평 규칙은 카드(상향·하향 칸 + 접힌 체결 옵션)로 표시됨');
   ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
- console.log('K) 옛 설정(매수·매도 비율 방식) 자동 이전 + 목표 % 체결 표시');
+ console.log('K) 옛 설정(매수·매도 비율 방식)은 무시하고 기본 규칙 사용 + 목표 % 체결 표시');
  {const p=await mkPage(()=>{if(!localStorage.getItem('__seeded')){localStorage.setItem('__seeded','1');localStorage.setItem('mabt_settings_v1',JSON.stringify({buy:[],sell:[],sig:'QQQ',trd:'TECL',mn1:'100',br1:'100',sr1:'100',mn2:'300',x2:'0',y2:'100',s:'2014-01-01',mode:'cross'}))}});
-  const r=await p.evaluate(()=>RULES.map(x=>[x.n,x.up,x.dn]));ok(JSON.stringify(r)==='[[100,"100","0"],[300,"100",""]]','옛 설정이 이평1(↑100% ↓0%)·이평2(↑100%)로 이전됨',r);
+  const r=await p.evaluate(()=>RULES.map(x=>[x.n,x.up,x.dn]));ok(JSON.stringify(r)==='[[137,"100","0"],[512,"100",""]]','옛 설정은 이전하지 않고 기본 규칙(137일·512일)을 씀',r);
   await SR(p,[{n:60,up:'50',dn:'0'},{n:200,up:'100',dn:''}]);await p.fill('#sig','QQQ');await p.fill('#trd','TECL');await p.fill('#s','2014-01-01');await p.click('#run');await wf(p,()=>window._last,30000);await p.waitForTimeout(800);
   ok(await p.evaluate(()=>window._last[2].trades.some(t=>/↑ → 50%/.test(t.rule||''))),'거래 내역에 목표 비율(→ 50%)이 표시됨');
   ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
@@ -165,8 +165,8 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
  console.log('O) 하루 한 번 자동 실행 + 최근 신호(±3영업일) 표시');
  {const cx=await br.newContext({viewport:{width:430,height:900}}),p=await cx.newPage();p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));await p.goto(BASE);
   await wf(p,()=>window._last,30000);await p.waitForTimeout(300);
-  const today=new Date().toISOString().slice(0,10);
-  ok(await p.evaluate(d=>localStorage.getItem('mabt_auto_day')===d,today),'앱을 열면 오늘 날짜로 자동 백테스트 실행(그날 한 번 표시)');
+  ok(await p.evaluate(()=>localStorage.getItem('mabt_auto_day')===lastClosed()),'앱을 열면 자동 백테스트 실행(미국장 마감일마다 한 번 표시)');
+  ok(await p.evaluate(()=>(window._last[1]||[]).every(d=>d<=lastClosed())),'장중 미완성 봉은 쓰지 않음(마지막 날짜 ≤ 마감된 거래일)');
   const bx=await p.evaluate(()=>document.getElementById('sigBox').innerText);
   ok(/최근 신호/.test(bx)&&(/→/.test(bx)||/신호 없음/.test(bx)),'차트 위에 최근 신호 박스(신호일 → 체결일)',bx);
   ok(/지연 \d+일|취소/.test(bx)||/신호 없음/.test(bx),'지연일수 표시',bx);

@@ -1,5 +1,5 @@
 // 사용: node example_draw_delay_20261106.js 출력.png  (playwright 필요)
-const E=require('../../../backtest/engine_20261030.js');
+const E=require('../../../research/events_engine_20261211.js');
 const {chromium}=require('playwright');
 const px=[103,104,105,104,99,97,98,101,99,97,96,98,102,103,104,104,105,105,106,106,107];const N=px.length,MA=100;
 const dates=[];{let d=new Date('2026-01-05');while(dates.length<N){if(d.getUTCDay()%6)dates.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()+1)}}

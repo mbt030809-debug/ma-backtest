@@ -40,6 +40,12 @@ class AlertReceiver : BroadcastReceiver() {
             try {
                 val p = ctx.getSharedPreferences(AlertJob.PREF, Context.MODE_PRIVATE)
                 val attempt = p.getInt("attempt", 0)
+                // 작업 도중 프로세스가 종료돼도 알림이 끊기지 않도록, 실행 전에 다음 알람(재시도 또는 다음 거래일)을 먼저 걸어 둔다
+                if (AlertJob.cfg(ctx)?.optBoolean("on") == true) {
+                    val now0 = System.currentTimeMillis()
+                    p.edit().putInt("attempt", if (attempt < 3) attempt + 1 else 0).apply()
+                    AlertScheduler.schedule(ctx, if (attempt < 3) now0 + 20 * 60_000 else AlertScheduler.nextTrigger(now0))
+                }
                 val r = AlertJob.run(ctx, false)
                 val now = System.currentTimeMillis()
                 if (r != AlertJob.R.DONE && attempt < 3) { // 데이터 지연·일시 오류: 20분 뒤 다시 (최대 3번)
