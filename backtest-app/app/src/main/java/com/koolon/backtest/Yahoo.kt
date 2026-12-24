@@ -40,10 +40,13 @@ object Yahoo {
         for (i in 0 until ts.length()) {
             if (adj.isNull(i)) continue
             val d = Instant.ofEpochSecond(ts.getLong(i)).atOffset(ZoneOffset.UTC).toLocalDate().toString()
-            // 3번째 값: 수정 시가 = 시가 × (수정종가 ÷ 종가) — 시가 체결 옵션용. 없으면 종가와 같게 둠
-            var o = adj.getDouble(i)
-            if (opn != null && cls != null && !opn.isNull(i) && !cls.isNull(i) && cls.getDouble(i) > 0) o = opn.getDouble(i) * adj.getDouble(i) / cls.getDouble(i)
-            out.put(JSONArray().put(d).put(adj.getDouble(i)).put(o))
+            // 3번째 값: 수정 시가 = 시가 × (수정종가 ÷ 종가) — 시가 체결 옵션용.
+            // 시가나 종가가 없거나 0 이하면 null (엔진이 그날 주문 전체를 종가로 체결). server_20261030.py 의 adj_open 과 같은 규칙
+            val a = adj.getDouble(i)
+            val op = opn?.optDouble(i, 0.0) ?: 0.0
+            val cl = cls?.optDouble(i, 0.0) ?: 0.0
+            val o: Any = if (op > 0 && cl > 0) op * a / cl else JSONObject.NULL
+            out.put(JSONArray().put(d).put(a).put(o))
         }
         return out.toString() to kind
     }

@@ -153,6 +153,9 @@ const fresh = (o = {}) => open({ M: market(), now: '2026-12-23T22:00:00Z', setti
     ok(t.some(x => gap(x.d) && x.f === 'c') && Object.values(days).every(s => s.size === 1) && t.every(x => near(x.p, (x.a === 'Y' ? Y : T).get(x.d)[x.f === 'o' ? 2 : 1])), '시가가 빈 날은 그 주문의 두 종목이 모두 종가로 체결');
     r = await three(p, 'LATE'); ok(r.same, '상장이 늦은 방어 ETF', r);
     p.M.noOpen.add('NOPEN'); p.el('alt').value = 'NOPEN'; await p.ev('run()'); ok(/NOPEN 시가 데이터가 없습니다/.test(p.el('err').textContent), '시가 열이 아예 없으면 안내', p.el('err').textContent);
+    p.M.gapOpen.ALLN = () => true; r = await three(p, 'ALLN'); ok(r.same, '시가가 모두 null 인 방어 ETF: 세 경로가 같음', r);
+    p.el('alt').value = 'ALLN'; await p.ev('run()'); t = tr(); ok(!p.el('err').textContent && t.some(x => x.a === 'Y') && t.filter(x => x.a === 'Y').every(y => t.filter(x => x.d === y.d).every(x => x.f === 'c')), '시가가 모두 null: 오류 없이 방어 ETF 가 낀 주문은 전부 종가 체결');
+    ok(/ALLN[^<]*시가 없음: 종가로 체결/.test(p.el('chk').innerHTML), '시가가 모두 null 이면 데이터 점검에 안내');
     p.el('alt').value = 'GLD,TLT'; await p.ev('run()'); const a = p.ev('_last[0][0].st.tot'); await p.ev('sweep()'); await until(() => /^완료/.test(p.el('swinfo').textContent), '바구니 스윕'); ok(!p.el('err').textContent && near(a, p.ev('_swrows[0].tot')), '방어 ETF 2개 바구니: run = sweep');
   }
   {
@@ -204,6 +207,27 @@ const fresh = (o = {}) => open({ M: market(), now: '2026-12-23T22:00:00Z', setti
     const py = `import sys,json;sys.path.insert(0,sys.argv[1])\nimport server_20261030 as s\nimport calendar\nT=calendar.timegm((2026,12,23,22,0,0));print(json.dumps([s._cache_ttl(([],"adj",T,"2026-12-22"),"2026-12-23",T+60),s._cache_ttl(([],"adj",T,"2026-12-18"),"2026-12-20",T+60),s._cache_ttl(([],"adj",T,"2026-12-18"),"2026-12-18",T+60)]))`;
     const r = spawnSync('python3', ['-B', '-c', py, DIR], { encoding: 'utf8', timeout: 20000 });
     if (r.error) console.log('  - python3 이 없어 건너뜀'); else ok(r.stdout.trim() === '[1200, 21600, null]', '당일 20분·지난 날 6시간·완전한 자료는 만료 없음', r.stdout + r.stderr);
+  }
+  console.log('8) 시가 누락(null): 서버 변환 → 엔진 체결');
+  {
+    const res = { timestamp: [0, 1, 2, 3, 4, 5, 6].map(i => Date.parse('2026-12-07T14:30:00Z') / 1000 + i * 86400), indicators: { quote: [{ open: [90, null, 90, 0, -5, 90, 80], close: [100, 100, null, 100, 100, 0, 100] }], adjclose: [{ adjclose: [50, 50, 50, 50, 50, 50, null] }] } };
+    const idx = { timestamp: res.timestamp.slice(0, 3), indicators: { quote: [{ close: [20, null, 21] }] } };
+    const py = `import sys,json;sys.path.insert(0,sys.argv[1])\nimport server_20261030 as s\nprint(json.dumps([s.to_rows(x) for x in json.loads(sys.argv[2])]))`;
+    const r = spawnSync('python3', ['-B', '-c', py, DIR, JSON.stringify([res, idx])], { encoding: 'utf8', timeout: 20000 });
+    if (r.error) console.log('  - python3 이 없어 건너뜀'); else {
+      const [[a, ka], [b, kb]] = r.status === 0 ? JSON.parse(r.stdout) : [[[], ''], [[], '']];
+      ok(ka === 'adj' && a.length === 6 && a[0][2] === 45 && a.every(x => x.length === 3 && x[1] === 50), '정상 봉은 수정 시가, 종가가 없는 봉은 제외', r.stderr || a);
+      ok(a.length === 6 && a.slice(1).every(x => x[2] === null), '시가·종가가 없거나 0 이하면 3번째 값이 null', a);
+      ok(kb === 'close' && b.length === 2 && b.every(x => x[2] === null), '시가 배열 전체가 없어도(지수) null', b);
+      // 서버가 만든 행을 화면 함수로 읽어 엔진에 넣는다: X·Y 중 하나만 시가가 없어도 주문 전체가 종가
+      const p = fresh(); await p.ready();
+      const sim = (x, y, dn) => p.ev(`(()=>{const X=${JSON.stringify(x)},Y=${JSON.stringify(y)},d=X.map(r=>r[0]);return simulateTargets(d,X.map(r=>r[1]),Y.map(r=>r[1]),[{f:d.map((_,i)=>i===0),t:${dn ? 0 : 1},d:1,fill:'o',label:'e'}],{delay:1,init:${dn ? 1 : 0},cashRate:0,tax:0,fee:0,ox:openCol(X,d,'X'),oy:openAltArr({Y},['Y'],d)}).list.filter(t=>t.i===1).map(t=>t.asset+t.fill+t.price).sort().join()})()`);
+      const D = a.slice(0, 3).map(x => x[0]), X = v => D.map((d, i) => [d, 100, i === 1 ? v : 90]), Y = v => D.map((d, i) => [d, 50, i === 1 ? v : 45]);
+      for (const dn of [false, true]) { const w = dn ? '매도' : '매수';
+        ok(sim(X(90), Y(45), dn) === 'Xo90,Yo45', w + ': 시가가 다 있으면 둘 다 시가', sim(X(90), Y(45), dn));
+        ok(sim(X(a[1][2]), Y(45), dn) === 'Xc100,Yc50', w + ': 매매 종목 시가가 null 이면 둘 다 종가', sim(X(null), Y(45), dn));
+        ok(sim(X(90), Y(a[1][2]), dn) === 'Xc100,Yc50', w + ': 방어 ETF 시가가 null 이면 둘 다 종가', sim(X(90), Y(null), dn)); }
+    }
   }
   console.log(bad ? `\n실패 ${bad} / ${n}` : `\n모든 캐시·화면 로직 검사 통과 (${n}개)`); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error('테스트 오류', e.stack); process.exit(2); });

@@ -166,9 +166,9 @@ if($('en3').checked){btm();const bf=await bottomF(full,fpx,xs,e),t=pctChk($('bt3
 if(r.up!=null)evs.push({f:pos.map(i=>c.up[i]),t:r.up,d:r.du,fill:r.fu,label:`이평${r.k} ${r.n}일↑ → ${pctTxt(r.up)}${r.fu==='o'?' (시가)':' (종가)'}`,rk:r.k,dir:'up'});
 if(r.dn!=null)evs.push({f:pos.map(i=>c.dn[i]),t:r.dn,d:r.dd,fill:r.fd,label:`이평${r.k} ${r.n}일↓ → ${pctTxt(r.dn)}${r.fd==='o'?' (시가)':' (종가)'}`,rk:r.k,dir:'dn'})});
 return evs}
-// 시가 체결을 쓰는 이벤트가 있으면 수정 시가 배열(날짜 정렬)을 만든다. 시가가 없는 날은 NaN(엔진이 그 주문 전체를 종가로 체결). 시가가 하나도 없는 시세면 안내
+// 시가 체결을 쓰는 이벤트가 있으면 수정 시가 배열(날짜 정렬)을 만든다. 시가가 없는 날(null)은 NaN(엔진이 그 주문 전체를 종가로 체결). 시가 열 자체가 없는 옛 자료(2열)면 안내
 const NOOPEN=x=>`${x?x+' ':''}시가 데이터가 없습니다. 알림·설정 탭의 "시세 캐시 지우기" 후 다시 실행하세요`;
-function openCol(rows,dates,name){const m=new Map();(rows||[]).forEach(r=>{if(r[2]>0)m.set(r[0],r[2])});if(!m.size)throw Error(NOOPEN(name));return dates.map(d=>m.has(d)?m.get(d):NaN)}
+function openCol(rows,dates,name){const m=new Map();(rows||[]).forEach(r=>{if(r[2]>0)m.set(r[0],r[2])});if(!(rows||[]).some(r=>r.length>2))throw Error(NOOPEN(name));return dates.map(d=>m.has(d)?m.get(d):NaN)}
 function openArr(evs,rows,dates,name){return evs.some(x=>x.fill==='o')?openCol(rows,dates,name):null}
 // 방어 ETF 시가: rowsBy[종목]=[날짜,종가,시가] 목록 → 종목별 배열
 const openAltArr=(rowsBy,syms,dates)=>syms.map(a=>openCol(rowsBy[a],dates,a));
@@ -211,7 +211,7 @@ $('pxinfo').textContent=n?`저장된 시세 ${n}종목 · 최근 갱신 ${new Da
 // 대량 후보용 압축 저장(날짜 정수 + 종가·시가 Float64, 시가가 없으면 NaN): 1000개여도 수십 MB
 const liteCover=new Map(),i2sMemo=new Map(),i2s=n=>{let t=i2sMemo.get(n);if(!t){const y=(n/10000)|0,m=((n/100)|0)%100,d=n%100;t=y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');i2sMemo.set(n,t)}return t};
 const s2i=t=>+t.slice(0,4)*10000+ +t.slice(5,7)*100+ +t.slice(8,10);
-function compactRows(rows){const n=rows.length,d=new Uint32Array(n),p=new Float64Array(n),o=new Float64Array(n);for(let i=0;i<n;i++){d[i]=s2i(rows[i][0]);p[i]=rows[i][1];o[i]=rows[i][2]>0?rows[i][2]:NaN}return{d,p,o}}
+function compactRows(rows){const n=rows.length,d=new Uint32Array(n),p=new Float64Array(n),o=!n||rows.some(r=>r.length>2)?new Float64Array(n):null;for(let i=0;i<n;i++){d[i]=s2i(rows[i][0]);p[i]=rows[i][1];if(o)o[i]=rows[i][2]>0?rows[i][2]:NaN}return{d,p,o}}
 function rowsFromCompact(c,s,e){const a=s2i(s),b=s2i(e),out=[];for(let i=0;i<c.d.length;i++)if(c.d[i]>=a&&c.d[i]<=b)out.push(c.o?[i2s(c.d[i]),c.p[i],c.o[i]>0?c.o[i]:NaN]:[i2s(c.d[i]),c.p[i]]);return out}
 // 마지막으로 마감된 미국 거래일(뉴욕 시각 16:15 이후면 오늘, 아니면 어제. 토·일요일이면 금요일). 장중 미완성 봉을 종가로 저장·사용하지 않기 위함
 const nyNow=()=>{const p={};for(const x of new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()))p[x.type]=x.value;return{d:`${p.year}-${p.month}-${p.day}`,m:+p.hour*60+ +p.minute}};
@@ -264,7 +264,7 @@ checkSyms([sig,trd,...cmp,...altSyms]);const tp=+$('tax').value||0,fp=+$('fee').
 const needO=needOpenNow(),rowsBy={},syms=[...new Set([sig,trd,...cmp,...altSyms])],data={};await Promise.all(syms.map(async x=>{const r=await load(x,x==sig?xs:s,e,needO&&(x==trd||altSyms.includes(x)));data[x]=new Map(r);rowsBy[x]=r}));
 const full=[...data[sig].keys()].sort(),s2=readyStart(full,maxN,s);if(s2==null)throw Error(`${sig} 데이터(${full.length}일)가 이동평균 기간(${maxN}일)보다 짧아 신호를 만들 수 없습니다`);const dates=full.filter(d=>d>=s2&&data[trd].has(d));if(dates.length<3)throw Error('겹치는 데이터가 부족합니다');
 const altP=altSyms.map(a=>alignAlt(data[a],dates)),PB=x=>backfill(alignAlt(data[x],dates));{const none=altSyms.filter((a,k)=>!altP[k].some(Number.isFinite));if(none.length)throw Error(`${none.join(', ')} 방어 ETF 데이터가 백테스트 기간(${dates[0]}~${dates.at(-1)})에 없습니다`)}
-if(!silent)showChk([...[...new Set([sig,trd,...cmp,...altSyms])].map(x=>dataCheck(x+(kindTxt(x)?` [${kindTxt(x)}]`:''),rowsOf(data[x]))),...(sig!=trd?[alignCheck(data[sig],data[trd],sig,trd)].filter(Boolean):[]),periodCheck(sig,trd,s,dates,full,maxN,rowsOf(data[trd])[0][0]),...altSyms.filter(a=>rowsOf(data[a])[0][0]>dates[0]).map(a=>({name:`방어 ETF ${a}`,n:rowsOf(data[a]).length,from:rowsOf(data[a])[0][0],to:rowsOf(data[a]).at(-1)[0],warn:[`${a} 데이터가 ${rowsOf(data[a])[0][0]}부터라 그 전에는 현금으로 보유(이자만 받음), ${rowsOf(data[a])[0][0]}부터 ${a}로 보유`],info:''}))]);
+if(!silent)showChk([...[...new Set([sig,trd,...cmp,...altSyms])].map(x=>dataCheck(x+(kindTxt(x)?` [${kindTxt(x)}]`:'')+(needO&&(x==trd||altSyms.includes(x))&&!rowsBy[x].some(r=>r[2]>0)?' [⚠ 시가 없음: 종가로 체결]':''),rowsOf(data[x]))),...(sig!=trd?[alignCheck(data[sig],data[trd],sig,trd)].filter(Boolean):[]),periodCheck(sig,trd,s,dates,full,maxN,rowsOf(data[trd])[0][0]),...altSyms.filter(a=>rowsOf(data[a])[0][0]>dates[0]).map(a=>({name:`방어 ETF ${a}`,n:rowsOf(data[a]).length,from:rowsOf(data[a])[0][0],to:rowsOf(data[a]).at(-1)[0],warn:[`${a} 데이터가 ${rowsOf(data[a])[0][0]}부터라 그 전에는 현금으로 보유(이자만 받음), ${rowsOf(data[a])[0][0]}부터 ${a}로 보유`],info:''}))]);
 // 비교 종목은 전략 기간과 무관: 전략 구간(신호+매매 종목)에 데이터가 없는 날이 있으면 비교에서 제외(전략 기간이 줄어드는 것을 방지)
 const skipped=cmp.filter(x=>x!=sig&&x!=trd&&dates.some(d=>!data[x].has(d))),skippedTxt=skipped.map(x=>`${x}(데이터 ${rowsOf(data[x])[0]?.[0]||'없음'}~)`);cmp.splice(0,cmp.length,...cmp.filter(x=>!skipped.includes(x)));
 const fidx=new Map(full.map((d,i)=>[d,i])),P=x=>dates.map(d=>data[x].get(d)),fpx=full.map(d=>data[sig].get(d)),pos=dates.map(d=>fidx.get(d));
@@ -613,7 +613,7 @@ let maxN=Math.max(0,...activeRules().map(r=>r.n));if($('en3').checked){btm();max
 const ext=new Date(s);ext.setDate(ext.getDate()-Math.ceil(maxN*1.5)-14);const xs=ext.toISOString().slice(0,10);
 const sigM=new Map(await load(sig,xs,e)),trdRows=await load(trd,s,e,needOpenNow()),trdM=new Map(trdRows),full=[...sigM.keys()].sort(),s2=readyStart(full,maxN,s),dates0=full.filter(d=>d>=(s2||s)&&trdM.has(d)),fidx=new Map(full.map((d,i)=>[d,i])),fpx=full.map(d=>sigM.get(d)),pos=dates0.map(d=>fidx.get(d)),px0=dates0.map(d=>trdM.get(d)),d0i=Uint32Array.from(dates0,s2i);
 const evs=await buildEvs(full,fpx,pos,xs,e),ox0=openArr(evs,trdRows,dates0,trd);
-return{one(c){const n0=dates0.length,py=new Array(n0),oy=ox0?new Array(n0).fill(NaN):null;if(oy&&!(c.o&&c.o.some(v=>v>0)))return{error:'시가 데이터가 없습니다'};let j=0,last=NaN,fi=-1;for(let i=0;i<n0;i++){const di=d0i[i];while(j<c.d.length&&c.d[j]<=di){last=c.p[j];j++}py[i]=last;if(oy&&j>0&&c.d[j-1]===di&&c.o[j-1]>0)oy[i]=c.o[j-1];if(fi<0&&Number.isFinite(last))fi=i} // 상장 전은 NaN → 그 구간은 현금
+return{one(c){const n0=dates0.length,py=new Array(n0),oy=ox0?new Array(n0).fill(NaN):null;if(oy&&!c.o)return{error:'시가 데이터가 없습니다'};let j=0,last=NaN,fi=-1;for(let i=0;i<n0;i++){const di=d0i[i];while(j<c.d.length&&c.d[j]<=di){last=c.p[j];j++}py[i]=last;if(oy&&j>0&&c.d[j-1]===di&&c.o[j-1]>0)oy[i]=c.o[j-1];if(fi<0&&Number.isFinite(last))fi=i} // 상장 전은 NaN → 그 구간은 현금
 if(fi<0)return{error:'백테스트 기간에 데이터가 없습니다'};const dates=dates0,px=px0,sim=simulateTargets(dates,px,py,evs,{delay,init,cashRate,tax:taxRate,fee,ox:ox0,oy});
 return{st:statsLite(sim.eqP,yearsOf(dates)),pnl:sim.pnl,paid:sim.paid,trades:sim.trades,from:dates[0],etfFrom:dates0[fi],to:dates.at(-1),n:n0}}}}
 let altCancel=false;

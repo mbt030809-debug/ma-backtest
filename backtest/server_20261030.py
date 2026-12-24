@@ -19,6 +19,24 @@ def _cache_ttl(entry, end_date, now):
     return 1200 if (end_date >= today or last_bar >= fetched_day) else 21600
 
 
+def adj_open(o, c, cl):
+    """수정 시가 = 시가 × (수정종가 ÷ 종가). 시가나 종가가 없거나 0 이하면 None(엔진이 그날 주문 전체를 종가로 체결)."""
+    return o * c / cl if o and cl and o > 0 and cl > 0 else None
+
+
+def to_rows(res):
+    """Yahoo chart 결과 1개 → ([날짜, 수정종가, 수정 시가 또는 None], 종류)."""
+    ts = res.get("timestamp") or []
+    if not ts:
+        raise ValueError("해당 기간 데이터 없음")
+    ind = res["indicators"]
+    kind = "adj" if ind.get("adjclose") else "close"  # adj=배당 재투자 반영 수정종가(총수익), close=가격만
+    adj = ind["adjclose"][0]["adjclose"] if ind.get("adjclose") else ind["quote"][0]["close"]
+    q0 = ind["quote"][0]; opn = q0.get("open") or [None] * len(ts); cls = q0.get("close") or [None] * len(ts)
+    rows = [[time.strftime("%Y-%m-%d", time.gmtime(t)), c, adj_open(o, c, cl)] for t, c, o, cl in zip(ts, adj, opn, cls) if c is not None]
+    return rows, kind
+
+
 def yahoo(symbol, start, end):
     p1 = int(time.mktime(time.strptime(start, "%Y-%m-%d")))
     p2 = int(time.mktime(time.strptime(end, "%Y-%m-%d"))) + 86400
@@ -29,21 +47,7 @@ def yahoo(symbol, start, end):
         d = json.load(r)
     if not d["chart"].get("result"):
         raise ValueError((d["chart"].get("error") or {}).get("description", "데이터 없음"))
-    res = d["chart"]["result"][0]
-    ts = res.get("timestamp") or []
-    if not ts:
-        raise ValueError("해당 기간 데이터 없음")
-    ind = res["indicators"]
-    kind = "adj" if ind.get("adjclose") else "close"  # adj=배당 재투자 반영 수정종가(총수익), close=가격만
-    adj = ind["adjclose"][0]["adjclose"] if ind.get("adjclose") else ind["quote"][0]["close"]
-    q0 = ind["quote"][0]; opn = q0.get("open") or [None] * len(ts); cls = q0.get("close") or [None] * len(ts)
-    rows = []
-    for t, c, o, cl in zip(ts, adj, opn, cls):
-        if c is None:
-            continue
-        ao = o * c / cl if (o is not None and cl) else c  # 수정 시가 = 시가 × (수정종가 ÷ 종가). 시가 체결 옵션용 3번째 값
-        rows.append([time.strftime("%Y-%m-%d", time.gmtime(t)), c, ao])
-    return rows, kind
+    return to_rows(d["chart"]["result"][0])
 
 
 def mock(symbol, start, end):
