@@ -7,7 +7,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MOCK = os.environ.get("MOCK") == "1"
-CACHE = {}  # (심볼, 기간) → 시세. 개발용 서버라 메모리 보호를 위해 최대 300개만 보관
+CACHE = {}  # (심볼, 기간) → (rows, kind, fetched_at, last_bar). 개발용 서버라 메모리 보호를 위해 최대 300개만 보관
+
+
+def _cache_ttl(entry, end_date, now):
+    _, _, fetched_at, last_bar = entry
+    today = time.strftime("%Y-%m-%d", time.gmtime(now))
+    fetched_day = time.strftime("%Y-%m-%d", time.gmtime(fetched_at))
+    if last_bar >= end_date and fetched_day > last_bar:
+        return None
+    return 1200 if (end_date >= today or last_bar >= fetched_day) else 21600
 
 
 def yahoo(symbol, start, end):
@@ -83,11 +92,21 @@ class H(BaseHTTPRequestHandler):
                 for d in (s, e):
                     time.strptime(d, "%Y-%m-%d")
                 key = (sym, s, e)
-                if key not in CACHE:
-                    if len(CACHE) >= 300:
-                        CACHE.pop(next(iter(CACHE)))
-                    CACHE[key] = (mock if MOCK else yahoo)(sym, s, e)
-                self.send(200, json.dumps(CACHE[key][0]).encode(), "application/json", CACHE[key][1])
+                entry = CACHE.get(key)
+                now = time.time()
+                ttl = None if (MOCK or entry is None) else _cache_ttl(entry, e, now)
+                if entry is None or (ttl is not None and now - entry[2] > ttl):
+                    try:
+                        rows, kind = (mock if MOCK else yahoo)(sym, s, e)
+                        last_bar = rows[-1][0] if rows else ""
+                        if entry is None and len(CACHE) >= 300:
+                            CACHE.pop(next(iter(CACHE)))
+                        entry = (rows, kind, now, last_bar)
+                        CACHE[key] = entry
+                    except Exception:
+                        if entry is None:
+                            raise
+                self.send(200, json.dumps(entry[0]).encode(), "application/json", entry[1])
             except Exception as ex:
                 self.send(502, json.dumps({"error": "%s" % ex}).encode(), "application/json")
         else:

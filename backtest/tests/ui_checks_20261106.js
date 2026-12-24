@@ -29,14 +29,14 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
   await single(p);await cmpSweep(p,'상장이 늦은 방어 ETF');
   await p.fill('#alt','');await p.click('#run');await wf(p,()=>window._last,30000);await p.waitForTimeout(500);
   await p.evaluate(()=>{document.querySelector('#defSec details').open=true});await p.fill('#altlist','LATE,MID,EARLY');await p.click('#recbtn');await wf(p,()=>/비교 완료/.test(document.getElementById('recmsg').textContent),90000);await p.waitForTimeout(500);
-  const sc=await p.evaluate(async()=>{const d=window._altData,res=[];for(const r of d.rows.filter(x=>!x.base)){const x=await run({silent:true,alt:r.sym});res.push([r.sym,['cagr','mdd','so','tot'].map(k=>Math.abs(r.st[k]-x.st[k])).reduce((a,b)=>Math.max(a,b),0)])}return res});
+  const sc=await p.evaluate(async()=>{const d=window._altData,res=[];for(const r of d.rows.filter(x=>!x.base)){const x=await run({silent:true,alt:r.sym});res.push([r.sym,['cagr','mdd','sh','tot'].map(k=>Math.abs(r.st[k]-x.st[k])).reduce((a,b)=>Math.max(a,b),0)])}return res});
   ok(sc.length===3&&sc.every(([,d])=>d<1e-12),'스캔 결과 = 일반 실행 (상장 늦은 ETF 포함 3개)',sc);ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
  console.log('C) 스캔 속도 경로 = 일반 실행 (후보 10개)');
 
  for(const [name,c] of [['돌파/이탈',{init:100,delay:1,rules:[{n:120,up:'100',dn:'0'},{n:250,up:'100',dn:''}]}],['목표 비율+이평별 지연',{init:100,delay:1,rules:[{n:120,up:'80',dn:'20',du:'2',dd:'1'},{n:250,up:'40',dn:'60',du:'3'}]}]]){
   const p=await mkPage();await base(p);await p.fill('#s','2013-01-01');await p.fill('#init',''+c.init);await p.fill('#delay',''+c.delay);await SR(p,c.rules);
  await p.click('#run');await p.waitForTimeout(1500);await p.evaluate(()=>{document.querySelector('#defSec details').open=true});await p.fill('#altlist','TLT,GLD,SPY,XLV,SHY,IEF,BIL,AGG,VNQ,XLU');await p.click('#recbtn');await wf(p,()=>/비교 완료/.test(document.getElementById('recmsg').textContent),90000);await p.waitForTimeout(500);
-  const w=await p.evaluate(async()=>{let m=0,cnt=0;for(const r of window._altData.rows.filter(x=>!x.base)){const x=await run({silent:true,alt:r.sym});cnt++;m=Math.max(m,...['tot','cagr','mdd','sh','so','ca'].map(k=>Math.abs(r.st[k]-x.st[k])/Math.max(1,Math.abs(x.st[k]))))}return{cnt,m}});
+  const w=await p.evaluate(async()=>{let m=0,cnt=0;for(const r of window._altData.rows.filter(x=>!x.base)){const x=await run({silent:true,alt:r.sym});cnt++;m=Math.max(m,...['tot','cagr','mdd','sh','ca'].map(k=>Math.abs(r.st[k]-x.st[k])/Math.max(1,Math.abs(x.st[k]))))}return{cnt,m}});
   ok(w.cnt===10&&w.m<1e-12,name+': 스캔 = 일반 실행',w);ok(p.errs.length===0,name+': JS 오류 없음',p.errs);await p.close()}
  console.log('D) 앱 재시작(새로고침) 후 방어 ETF 결과 복원');
  {const p=await mkPage();await base(p);await p.click('#run');await p.waitForTimeout(1500);await p.evaluate(()=>{document.querySelector('#defSec details').open=true});await p.fill('#altn','60');await p.click('#recbtn');await wf(p,()=>/비교 완료/.test(document.getElementById('recmsg').textContent),90000);await p.waitForTimeout(800);
@@ -57,7 +57,7 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
    ok(t.off&&t.on&&t.moff&&t.mon,'마커·이평선 범례를 누르면 끄고 다시 켜짐',t)}
   {const lg=await p.evaluate(()=>document.getElementById('lg').innerText);ok(/▲▼ 이평1 60일/.test(lg)&&/★ 바닥 신호/.test(lg),'차트 범례에 신호별 마커(이평1 ▲▼, 바닥 신호 ★)가 구분되어 표시됨',lg)}
   await p.evaluate(()=>{document.querySelector('#defSec details').open=true});await p.fill('#altlist','TLT,GLD,SPY,XLV,SHY,IEF,BIL,AGG,VNQ,XLU');await p.click('#recbtn');await wf(p,()=>/비교 완료/.test(document.getElementById('recmsg').textContent),90000);await p.waitForTimeout(500);
-  const w=await p.evaluate(async()=>{let m=0,cnt=0;for(const r of window._altData.rows.filter(x=>!x.base)){const x=await run({silent:true,alt:r.sym});cnt++;m=Math.max(m,...['tot','cagr','mdd','sh','so','ca'].map(k=>Math.abs(r.st[k]-x.st[k])/Math.max(1,Math.abs(x.st[k]))))}return{cnt,m}});
+  const w=await p.evaluate(async()=>{let m=0,cnt=0;for(const r of window._altData.rows.filter(x=>!x.base)){const x=await run({silent:true,alt:r.sym});cnt++;m=Math.max(m,...['tot','cagr','mdd','sh','ca'].map(k=>Math.abs(r.st[k]-x.st[k])/Math.max(1,Math.abs(x.st[k]))))}return{cnt,m}});
   ok(w.cnt===10&&w.m<1e-12,'바닥 신호 사용: 스캔 = 일반 실행',w);ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
  console.log('G) 바닥 신호 스윕(고급도구) — 조합 수·바닥신호 열·1위 행 적용 시 일반 실행과 일치');
  {const p=await mkPage();await base(p);await p.fill('#s','2012-01-02');
@@ -104,8 +104,12 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
    let nOpen=0,bad=0,nClose=0,badC=0;for(const t of ctx.trades){if(t.asset==='Y'||t.side==='T'||/시작|세금/.test(t.rule||''))continue;const d=dates[t.i];if(/시가/.test(t.rule)){nOpen++;if(Math.abs(t.price-om.get(d))>1e-9)bad++}else{nClose++;if(Math.abs(t.price-cm.get(d))>1e-9)badC++}}return{nOpen,bad,nClose,badC}});
   ok(chk.nOpen>0&&chk.bad===0&&chk.badC===0,'시가로 정한 체결은 그날 시가, 종가로 정한 체결은 종가로 체결됨',chk);
   await p.fill('#alt','XLV');await cmpSweep(p,'방어 ETF + 시가 체결');
+  const ychk=await p.evaluate(async()=>{const[,dates,ctx]=window._last,q=s=>fetch('/api/prices?symbol='+s+'&start=2000-01-01&end='+document.getElementById('e').value).then(r=>r.json()),mp=rows=>new Map(rows.map(r=>[r[0],r])),Y=mp(await q('XLV')),X=mp(await q('TECL'));
+   let nY=0,bad=0;const days={};for(const t of ctx.trades){if(!t.fill)continue;const r=(t.asset==='Y'?Y:X).get(dates[t.i]);if(t.asset==='Y'&&t.fill==='o')nY++;if(Math.abs(t.price-r[t.fill==='o'?2:1])>1e-9)bad++;(days[t.i]=days[t.i]||new Set()).add(t.fill)}return{nY,bad,mixed:Object.values(days).filter(x=>x.size>1).length}});
+  ok(ychk.nY>0&&ychk.bad===0&&ychk.mixed===0,'방어 ETF 도 같은 주문의 매매 종목과 같은 시점(시가)·가격으로 체결됨',ychk);
+  ok(await p.evaluate(()=>[...document.querySelectorAll('#trd2 tr')].slice(1).some(r=>r.cells[3].textContent==='XLV'&&/오후 (10|11):30/.test(r.cells[1].textContent))),'거래표: 방어 ETF 시가 체결 시각이 한국시간 22:30/23:30');
   await p.evaluate(()=>{document.querySelector('#defSec details').open=true});await p.fill('#altlist','TLT,GLD,SPY,XLV,SHY,IEF,BIL,AGG,VNQ,XLU');await p.fill('#alt','');await p.click('#run');await p.waitForTimeout(1500);await p.click('#recbtn');await wf(p,()=>/비교 완료/.test(document.getElementById('recmsg').textContent),90000);await p.waitForTimeout(500);
-  const w=await p.evaluate(async()=>{let m=0,cnt=0;for(const r of window._altData.rows.filter(x=>!x.base)){const x=await run({silent:true,alt:r.sym});cnt++;m=Math.max(m,...['tot','cagr','mdd','sh','so','ca'].map(k=>Math.abs(r.st[k]-x.st[k])/Math.max(1,Math.abs(x.st[k]))))}return{cnt,m}});
+  const w=await p.evaluate(async()=>{let m=0,cnt=0;for(const r of window._altData.rows.filter(x=>!x.base)){const x=await run({silent:true,alt:r.sym});cnt++;m=Math.max(m,...['tot','cagr','mdd','sh','ca'].map(k=>Math.abs(r.st[k]-x.st[k])/Math.max(1,Math.abs(x.st[k]))))}return{cnt,m}});
   ok(w.cnt===10&&w.m<1e-12,'시가 체결 사용: 스캔 = 일반 실행',w);
   ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
  console.log('M) 체결 가격(종가·시가 둘 다)도 최적값 찾기에서 스윕 — 조합 수, 각 조합 = 일반 실행, 행 적용');
@@ -174,4 +178,14 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
   ok(await p.evaluate(()=>kst('2026-11-20','o').endsWith('오후 11:30')&&kst('2026-11-20','c').endsWith('오전 6:00')&&kst('2026-11-20','c').startsWith('11/21')&&kst('2026-07-20','o').endsWith('오후 10:30')&&kst('2026-07-20','c').endsWith('오전 5:00')),'미국 시가/종가 → 한국시간(겨울 23:30/06:00, 서머타임 22:30/05:00)');
   await p.reload();await p.waitForTimeout(2500);ok(await p.evaluate(()=>!window._last),'같은 날 다시 열면 자동 실행하지 않음');
   ok(p.errs.length===0,'JS 오류 없음',p.errs);await cx.close()}
+ console.log('P) 시세 캐시 v4 · 알림 설정 v:2');
+ {const p=await mkPage(()=>{window.AndroidApp={setAlert:j=>{window._al=j;return '저장'},testAlert(){}};if(!localStorage.getItem('__seeded')){localStorage.setItem('__seeded','1');localStorage.setItem('mabt_px_v3|QQQ',JSON.stringify({t:Date.now(),rf:'2000-01-01',rt:'2099-12-31',rows:[['2020-01-02',1,1]]}))}});
+  await wf(p,()=>window._last,30000);await p.waitForTimeout(500);
+  const c=await p.evaluate(()=>{const o=JSON.parse(localStorage.getItem('mabt_px_v4|QQQ')||'null');return{v3:localStorage.getItem('mabt_px_v3|QQQ'),rt:o&&o.rt,last:o&&o.rows.at(-1)[0],cu:o&&o.cu,lc:lastClosed()}});
+  ok(c.v3===null&&c.rt&&c.rt===c.last&&c.cu===c.lc,'v3 캐시는 지워지고 v4 에 실제 마지막 봉 날짜가 저장됨',c);
+  await SR(p,[{n:200,up:'100',dn:''},{n:137,up:'100',dn:'33.5'}]);await p.fill('#alt','SHY,GLD');
+  const a=await p.evaluate(()=>{document.getElementById('en3').checked=true;document.getElementById('alOn').checked=true;alPush();return JSON.parse(window._al)});
+  ok(a.v===2&&a.alt==='SHY+GLD'&&a.rules.map(r=>r.k+':'+r.n).join()==='0:150,2:137,1:200'&&a.rules[1].dn===33.5,'알림 설정: v:2, 우선순위 순서, 소수 비율, 방어 ETF 전체',a);
+  const b=await p.evaluate(()=>{window._al=null;document.getElementById('bm3').value='';alPush();return[window._al,document.getElementById('alSt').textContent]});
+  ok(b[0]===null&&/바닥 신호/.test(b[1]),'바닥 신호 기준값이 비면 저장하지 않고 안내',b);ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
  console.log(bad?`\n실패 ${bad} / ${n}`:`\n모든 화면 검사 통과 (${n}개)`);await br.close();process.exit(bad?1:0)})().catch(e=>{console.error('테스트 오류',e.stack.split('\n').slice(0,4).join(' / '));process.exit(2)});

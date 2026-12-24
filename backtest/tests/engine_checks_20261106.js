@@ -14,11 +14,13 @@ console.log('1) 세금 규칙 (simulateTargets)');
  px=dates.map(()=>100);for(let i=20;i<700;i++)px[i]=80;r=E.simulateTargets(dates,px,null,[ev([19],0)],o);ok(r.paid===0,'손실만 있으면 세금 0',r.paid);
  px=dates.map(()=>100);r=E.simulateTargets(dates,px,null,[ev([10],0)],{...o,cashRate:.1});ok(r.paid===0&&close(r.eqL[699],r.eq[699]),'현금 이자는 과세 제외',[r.paid]);}
 console.log('2) 퍼즈: 손익 항등식·연도별 세금·5/1 납부일 (세금·수수료·방어 ETF·상장 전·시가 체결)');
-{let n=0;for(let t=0;t<2000;t++){const N=400+Math.floor(rnd()*700),ds=mkDates(N,'2015-01-02');let p=100,q=50;const px=[],py=[],ox=[],cut=rnd()<.5?Math.floor(N*rnd()*.5):0;
-  for(let i=0;i<N;i++){p*=1+(rnd()-.49)*.06;q*=1+(rnd()-.5)*.01;px.push(p);py.push(i<cut?NaN:q);ox.push(p*(1+(rnd()-.5)*.02))}
+{let n=0;for(let t=0;t<2000;t++){const N=400+Math.floor(rnd()*700),ds=mkDates(N,'2015-01-02');let p=100,q=50;const px=[],py=[],ox=[],oy=[],cut=rnd()<.5?Math.floor(N*rnd()*.5):0;
+  for(let i=0;i<N;i++){p*=1+(rnd()-.49)*.06;q*=1+(rnd()-.5)*.01;px.push(p);py.push(i<cut?NaN:q);ox.push(rnd()<.05?NaN:p*(1+(rnd()-.5)*.02));oy.push(i<cut||rnd()<.08?NaN:q*(1+(rnd()-.5)*.02))}
   const evs=[];for(let k=0;k<3;k++)evs.push({f:ds.map(()=>rnd()<.03),t:Math.round(rnd()*4)/4,d:1+Math.floor(rnd()*3),fill:rnd()<.5?'o':'c',label:'e'+k});
-  const tax=rnd()<.3?0:.22,r=E.simulateTargets(ds,px,rnd()<.5?py:null,evs,{delay:1,init:rnd()<.5?0:1,cashRate:rnd()*.05,tax,fee:rnd()<.5?0:.003,ox});n++;
+  const tax=rnd()<.3?0:.22,r=E.simulateTargets(ds,px,rnd()<.5?py:null,evs,{delay:1,init:rnd()<.5?0:1,cashRate:rnd()*.05,tax,fee:rnd()<.5?0:.003,ox,oy});n++;
   const m=N-1,pn=r.pnl;ok(Number.isFinite(r.eqP[m])&&close(r.eqP[m]-100,pn.x+pn.y.reduce((a,b)=>a+b,0)+pn.int-pn.tax-pn.unreal,1e-9),'손익 항등식(최종−100 = 매매손익+방어손익+이자−납부세금−마지막 청산세금)',{t});
+  ok(r.eq.every(v=>v>=0)&&close(r.unpaid,pn.unpaidTax,1e-12),'eq는 0 이상이고 unpaid === pnl.unpaidTax',{t,u:r.unpaid,pu:pn.unpaidTax});
+  ok(r.list.filter(x=>x.side==='T'&&!(x.amt>0)).length===0,'0원 세금(T) 거래 행이 쌓이지 않음',{t});
   const g={};for(const x of r.list)if(x.side==='S'){const y=ds[x.i].slice(0,4);g[y]=(g[y]||0)+x.gain}
   const ys=[...new Set(ds.map(d=>d.slice(0,4)))];ys.slice(0,-1).forEach(y=>ok(close(r.taxY[y]||0,tax*Math.max(0,g[y]||0),1e-9),'연도별 세금 = 세율 × 그 해 매도 손익 합(음수면 0)',{t,y}));
   for(const x of r.list)if(x.side==='T')ok(ds[x.i].slice(5)>='05-01'&&!(x.i>0&&ds[x.i-1].slice(0,4)===ds[x.i].slice(0,4)&&ds[x.i-1].slice(5)>='05-01'),'세금은 5/1 이후 첫 거래일에 납부',{t,d:ds[x.i]})}
@@ -48,18 +50,25 @@ console.log('5) 목표 주식비율(simulateTargets): 0%→50% 는 50% 매수, 1
  { const r=run(0,[{f:fl(3),t:.3,d:1,label:'bt',rk:9,dir:'bt'},{f:fl(3),t:1,d:1,label:'ma',rk:1,dir:'up'}]);ok(Math.abs(r.w[4]-1)<1e-12,'같은 날 겹치면 배열 뒤 이벤트가 이김(뒤=우선)',r.w[4]) }
  { const r=run(1,[{f:fl(3),t:0,d:1,label:'x',rk:1,dir:'dn'},{f:fl(5),t:1,d:1,label:'y',rk:1,dir:'up'}]);ok(Math.abs(r.w[4])<1e-12&&Math.abs(r.w[6]-1)<1e-12,'매도 후 다시 목표 100% → 전액 재매수') }
 }
-{ // 독립 구현(값 기준)과 일치: 현금 / 방어자산 1개, 세금·수수료 0
- const ref=(px,py,evs,init,dflt,ig,ox)=>{const n=px.length;let cash=0,S=init*100/px[0],D=py?(1-init)*100/py[0]:0;if(!py)cash=(1-init)*100;let pend=null;const eq=[],w=[];
+{ // 독립 구현(값 기준)과 일치: 현금 / 방어자산 1개, 세금·수수료 0 (방어 ETF 시가 체결·결측 종가 대체 포함)
+ const ref=(px,py,evs,init,dflt,ig,ox,oy)=>{const n=px.length,pos=v=>Number.isFinite(v)&&v>0;
+  let cash=0,S=init*100/px[0],D=py?(1-init)*100/py[0]:0;if(!py)cash=(1-init)*100;let pend=null;const eq=[],w=[];
   for(let i=0;i<n;i++){if(i>0)cash*=ig[i];for(const e of evs)if(e.f[i]){const d=e.d!=null?e.d:dflt;pend=i+d<n?{day:i+d,t:e.t,fill:e.fill}:null}
-   if(pend&&pend.day===i){const pe=pend.fill==='o'&&ox?ox[i]:px[i],sv=S*pe,dv=py?D*py[i]:0,tot=cash+sv+dv,want=pend.t*tot;pend=null;
-    if(sv>want+1e-9){const amt=sv-want;S=want/pe;if(py)D+=amt/py[i];else cash+=amt}
-    else if(want>sv+1e-9){let need=want-sv;const c=Math.min(cash,need);cash-=c;need-=c;if(need>0&&py){D-=need/py[i]}S=want/pe}}
+   if(pend&&pend.day===i){const hasOx=!!(ox&&pos(ox[i])),hasOy=!!(oy&&pos(oy[i]));
+    let atOpen=pend.fill==='o'&&hasOx&&(!py||!(D>0)||hasOy);
+    let pe=atOpen?ox[i]:px[i],pye=py?(atOpen?(hasOy?oy[i]:NaN):py[i]):0;
+    let sv=S*pe,dv=D>0?D*pye:0,tot=cash+sv+dv,want=pend.t*tot;
+    if(atOpen&&py&&sv>want+1e-9*Math.max(tot,1)&&!hasOy){
+     atOpen=false;pe=px[i];pye=py[i];sv=S*pe;dv=D*pye;tot=cash+sv+dv;want=pend.t*tot}
+    pend=null;const eps=1e-9*Math.max(tot,1);
+    if(sv>want+eps){const amt=sv-want;S=want/pe;if(py)D+=amt/pye;else cash+=amt}
+    else if(want>sv+eps){let need=want-sv;const c=Math.min(cash,need);cash-=c;need-=c;if(need>0&&py)D-=need/pye;S=want/pe}}
    const v=cash+S*px[i]+(py?D*py[i]:0);eq.push(v);w.push(S*px[i]/v)}return{eq,w}};
- let tot=0,worst=0;for(let tt=0;tt<1500;tt++){const N=[30,120,400][tt%3];let a=100,b=100;const px=[],py=[];const ox=[];for(let i=0;i<N;i++){const pa=a;a*=1+(rnd()-.5)*.06;b*=1+(rnd()-.45)*.01;px.push(a);py.push(b);ox.push(pa*(1+(rnd()-.5)*.03))}
+ let tot=0,worst=0;for(let tt=0;tt<1500;tt++){const N=[30,120,400][tt%3];let a=100,b=100;const px=[],py=[],ox=[],oy=[];for(let i=0;i<N;i++){const pa=a,pb=b;a*=1+(rnd()-.5)*.06;b*=1+(rnd()-.45)*.01;px.push(a);py.push(b);ox.push(rnd()<.1?NaN:pa*(1+(rnd()-.5)*.03));oy.push(rnd()<.15?NaN:pb*(1+(rnd()-.5)*.02))}
   const ds=px.map((_,i)=>{const d=new Date('2015-01-02');d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10)});
   const K=1+Math.floor(rnd()*4),evs=[];for(let k=0;k<K;k++){const f=px.map(()=>rnd()<.06);evs.push({f,t:[0,.25,.5,.8,1][Math.floor(rnd()*5)],d:rnd()<.5?undefined:1+Math.floor(rnd()*4),fill:rnd()<.5?'o':'c',label:'e'+k,rk:k+1,dir:'up'})}
-  const init=[0,.5,1][tt%3],useY=tt%2===0,dflt=1+Math.floor(rnd()*3),cr=[0,.04][tt%2];
-  const o={init,delay:dflt,cashRate:cr,tax:0,fee:0,ox},sim=E.simulateTargets(ds,px,useY?py:null,evs,o),R=ref(px,useY?py:null,evs,init,dflt,E.interestFactors(ds,cr),ox);tot++;
+  const init=[0,.5,1][tt%3],useY=tt%2===0,dflt=1+Math.floor(rnd()*3),cr=[0,.04][tt%2],passOy=tt%10!==0?oy:undefined;
+  const o={init,delay:dflt,cashRate:cr,tax:0,fee:0,ox,oy:passOy},sim=E.simulateTargets(ds,px,useY?py:null,evs,o),R=ref(px,useY?py:null,evs,init,dflt,E.interestFactors(ds,cr),ox,passOy);tot++;
   let md=0;for(let i=0;i<N;i++)md=Math.max(md,Math.abs(sim.eq[i]-R.eq[i])/Math.max(1,R.eq[i]),Math.abs(sim.w[i]-R.w[i]));worst=Math.max(worst,md);ok(md<1e-9,'simulateTargets 가 독립 구현과 다름',{tt,useY,md})}
  console.log('   검사',tot,'건, 최대 오차',worst.toExponential(2))}
 console.log('6) 신호 기록(sigs): 체결/대기/취소 상태, 결과는 기록 여부와 무관');
@@ -75,4 +84,113 @@ console.log('6) 신호 기록(sigs): 체결/대기/취소 상태, 결과는 기�
  r=E.simulateTargets(ds,px,null,[ev([5],1,1,'c')],{...oo,sigs:true,init:1});ok(r.sigs[0].st==='x'&&r.sigs[0].did==='','이미 같은 비중이면 체결돼도 매매 없음',r.sigs);
  const a1=E.simulateTargets(ds,px.map((v,i)=>v+i),null,[ev([3,9],.5,2,'o')],{...oo,sigs:true}),a2=E.simulateTargets(ds,px.map((v,i)=>v+i),null,[ev([3,9],.5,2,'o')],oo);
  ok(JSON.stringify(a1.eq)===JSON.stringify(a2.eq)&&a2.sigs===null,'신호 기록을 켜도 결과 동일',0)}
+console.log('7) 방어 ETF 시가 체결·결측 종가 대체 (항목 3)');
+{const ds=mkDates(10,'2020-03-02'),fl=a=>ds.map((_,i)=>a.includes(i));
+ // (a) fill='o', Y->X: ox=90, px=100, oy=105, py=120
+ {const px=ds.map(()=>100),py=ds.map(()=>100),ox=ds.map(()=>100),oy=ds.map(()=>100);
+  ox[4]=90;oy[4]=105;py[4]=120;
+  const r=E.simulateTargets(ds,px,py,[{f:fl([3]),t:1,d:1,fill:'o',label:'up'}],{delay:1,init:0,cashRate:0,tax:0,fee:0,ox,oy});
+  const sY=r.list.find(x=>x.si===3&&x.side==='S'&&x.asset==='Y'),bX=r.list.find(x=>x.si===3&&x.side==='B'&&x.asset==='X');
+  ok(sY&&bX&&sY.price===105&&bX.price===90&&sY.fill==='o'&&bX.fill==='o'&&close(bX.qty,105/90,1e-12),'Y->X 시가 체결: Y 105 매도 -> X 90 매수, fill=o',r.list)}
+ // (b) fill='o', X->Y: ox=110, px=100, oy=95, py=80
+ {const px=ds.map(()=>100),py=ds.map(()=>100),ox=ds.map(()=>100),oy=ds.map(()=>100);
+  ox[4]=110;oy[4]=95;py[4]=80;
+  const r=E.simulateTargets(ds,px,py,[{f:fl([3]),t:0,d:1,fill:'o',label:'dn'}],{delay:1,init:1,cashRate:0,tax:0,fee:0,ox,oy});
+  const sX=r.list.find(x=>x.si===3&&x.side==='S'&&x.asset==='X'),bY=r.list.find(x=>x.si===3&&x.side==='B'&&x.asset==='Y');
+  ok(sX&&bY&&sX.price===110&&bY.price===95&&sX.fill==='o'&&bY.fill==='o'&&close(bY.qty,110/95,1e-12),'X->Y 시가 체결: X 110 매도 -> Y 95 매수, fill=o',r.list)}
+ // (c) fill='o', Y->X, oy 결측 -> 전체 종가 대체
+ {const px=ds.map(()=>100),py=ds.map(()=>100),ox=ds.map(()=>100),oy=ds.map(()=>100);
+  ox[4]=90;oy[4]=NaN;py[4]=120;
+  const r=E.simulateTargets(ds,px,py,[{f:fl([3]),t:1,d:1,fill:'o',label:'up'}],{delay:1,init:0,cashRate:0,tax:0,fee:0,ox,oy});
+  const sY=r.list.find(x=>x.si===3&&x.side==='S'&&x.asset==='Y'),bX=r.list.find(x=>x.si===3&&x.side==='B'&&x.asset==='X');
+  ok(sY&&bX&&sY.price===120&&bX.price===100&&sY.fill==='c'&&bX.fill==='c','Y->X oy 결측 시 X·Y 모두 종가 대체, fill=c',r.list)}
+ // (c-2) fill='o', X->Y, oy 결측 -> 전체 종가 대체
+ {const px=ds.map(()=>100),py=ds.map(()=>100),ox=ds.map(()=>100),oy=ds.map(()=>100);
+  ox[4]=110;oy[4]=NaN;py[4]=80;
+  const r=E.simulateTargets(ds,px,py,[{f:fl([3]),t:0,d:1,fill:'o',label:'dn'}],{delay:1,init:1,cashRate:0,tax:0,fee:0,ox,oy});
+  const sX=r.list.find(x=>x.si===3&&x.side==='S'&&x.asset==='X'),bY=r.list.find(x=>x.si===3&&x.side==='B'&&x.asset==='Y');
+  ok(sX&&bY&&sX.price===100&&bY.price===80&&sX.fill==='c'&&bY.fill==='c','X->Y oy 결측 시 X·Y 모두 종가 대체, fill=c',r.list)}
+ // (c-3) fill='o', Y->X, ox 결측 -> 전체 종가 대체
+ {const px=ds.map(()=>100),py=ds.map(()=>100),ox=ds.map(()=>100),oy=ds.map(()=>100);
+  ox[4]=NaN;oy[4]=105;py[4]=120;
+  const r=E.simulateTargets(ds,px,py,[{f:fl([3]),t:1,d:1,fill:'o',label:'up'}],{delay:1,init:0,cashRate:0,tax:0,fee:0,ox,oy});
+  const sY=r.list.find(x=>x.si===3&&x.side==='S'&&x.asset==='Y'),bX=r.list.find(x=>x.si===3&&x.side==='B'&&x.asset==='X');
+  ok(sY&&bX&&sY.price===120&&bX.price===100&&sY.fill==='c'&&bX.fill==='c','Y->X ox 결측 시 X·Y 모두 종가 대체, fill=c',r.list)}
+ // (d) 복수 방어 ETF 중 하나라도 시가 결측 -> 주문 전체 종가 대체 (양방향)
+ {const px=ds.map(()=>100),py=[ds.map(()=>80),ds.map(()=>50)],ox=ds.map(()=>110),oy=[ds.map(()=>95),ds.map(()=>52)];
+  oy[1][4]=NaN;
+  const r=E.simulateTargets(ds,px,py,[{f:fl([3]),t:0,d:1,fill:'o',label:'dn'}],{delay:1,init:1,cashRate:0,tax:0,fee:0,ox,oy});
+  const tr=r.list.filter(x=>x.si===3);
+  ok(tr.length===3&&tr.every(x=>x.fill==='c')&&tr.find(x=>x.asset==='X').price===100&&tr.find(x=>x.yi===0).price===80&&tr.find(x=>x.yi===1).price===50,'복수 Y 중 하나라도 oy 결측 시 X·Y0·Y1 모두 종가 대체(X->Y)',tr)}
+ {const px=ds.map(()=>100),py=[ds.map(()=>120),ds.map(()=>60)],ox=ds.map(()=>90),oy=[ds.map(()=>105),ds.map(()=>55)];
+  oy[1][4]=NaN;
+  const r=E.simulateTargets(ds,px,py,[{f:fl([3]),t:1,d:1,fill:'o',label:'up'}],{delay:1,init:0,cashRate:0,tax:0,fee:0,ox,oy});
+  const tr=r.list.filter(x=>x.si===3);
+  ok(tr.length===3&&tr.every(x=>x.fill==='c')&&tr.find(x=>x.asset==='X').price===100&&tr.find(x=>x.yi===0).price===120&&tr.find(x=>x.yi===1).price===60,'복수 Y 중 하나라도 oy 결측 시 X·Y0·Y1 모두 종가 대체(Y->X)',tr)}
+ // (e) o.oy 자체 미전달 시에도 혼용 없이 종가 대체
+ {const px=ds.map(()=>100),py=ds.map(()=>120),ox=ds.map(()=>90);
+  const r=E.simulateTargets(ds,px,py,[{f:fl([3]),t:1,d:1,fill:'o',label:'up'}],{delay:1,init:0,cashRate:0,tax:0,fee:0,ox});
+  const tr=r.list.filter(x=>x.si===3);
+  ok(tr.length===2&&tr.every(x=>x.fill==='c')&&tr.find(x=>x.asset==='X').price===100&&tr.find(x=>x.asset==='Y').price===120,'o.oy 미전달 시 X·Y 모두 종가 대체',tr)}
+ // (f) 방어 ETF 상장 전(미보유·미활성)에는 X만 참여하므로 X 시가 체결 유지
+ {const px=ds.map(()=>100),py=ds.map((_,i)=>i<6?NaN:120),ox=ds.map(()=>90),oy=ds.map((_,i)=>i<6?NaN:110);
+  const r=E.simulateTargets(ds,px,py,[{f:fl([3]),t:1,d:1,fill:'o',label:'up'}],{delay:1,init:0,cashRate:0,tax:0,fee:0,ox,oy});
+  const bX=r.list.find(x=>x.si===3&&x.side==='B'&&x.asset==='X');
+  ok(bX&&bX.price===90&&bX.fill==='o','상장 전 현금으로 X 매수 시 X 시가 체결 유지',bX)}
+ // (g) 보유하지 않은 방어 ETF 의 시가가 없거나 o.oy 가 없어도 오류·NaN 없이 X 시가 체결
+ {const px=ds.map(()=>100),py=ds.map(()=>120),ox=ds.map(()=>90);
+  for(const oy of [undefined,ds.map(()=>NaN)]){const r=E.simulateTargets(ds,px,py,[{f:fl([3]),t:1,d:1,fill:'o',label:'up'}],{delay:1,init:1,cashRate:0,tax:0,fee:0,ox,oy,sigs:true});
+   ok(r.eq.every(Number.isFinite)&&r.sigs[0].st==='x'&&r.sigs[0].px===90&&r.sigs[0].w0===1,'미보유 Y 시가 결측은 계산에 영향 없음',{eq:r.eq,s:r.sigs})}}}
+console.log('8) 미납 세금 이월·0원 T 행 방지·0/음수 통계 가드 (항목 4)');
+{const fin=s=>Object.values(s).every(v=>typeof v==='object'?Object.values(v).every(Number.isFinite):Number.isFinite(v));
+ // (a) & (c) 2024 이익 900(세금 198), 2025-05-01 자산 10, 이후 15거래일(+연도 전환) 자산 0 유지
+ {const ds=['2024-01-02','2024-06-03','2024-06-04','2024-06-05','2024-06-06','2025-04-30','2025-05-01',...mkDates(15,'2025-05-02'),'2026-01-02','2026-05-01'];
+  const px=ds.map(d=>d<='2024-06-03'?100:(d<='2024-06-06'?1000:10));
+  const fl=a=>ds.map(d=>a.includes(d));
+  const evs=[{f:fl(['2024-06-03']),t:0,d:1,fill:'c',label:'sell'},{f:fl(['2024-06-05']),t:1,d:1,fill:'c',label:'buy'}];
+  const r=E.simulateTargets(ds,px,null,evs,{delay:1,init:1,cashRate:0,tax:.22,fee:0});
+  const m=ds.length-1,tRows=r.list.filter(x=>x.side==='T'),yp=E.yearlyPnl(ds,r),sumNet=yp.reduce((a,b)=>a+b.net,0);
+  const pn=r.pnl,idSum=pn.x+pn.y.reduce((a,b)=>a+b,0)+pn.int-pn.tax-pn.unreal;
+  ok(close(r.taxY['2024'],198,1e-9)&&close(r.paid,10,1e-9)&&close(r.unpaid,188,1e-9)&&close(pn.unpaidTax,188,1e-9),'세금 198 중 10 납부 시 unpaid=188 이월',{taxY:r.taxY,paid:r.paid,unpaid:r.unpaid,unpaidTax:pn.unpaidTax});
+  ok(r.eq[m]===0&&r.eq.every(v=>v>=0)&&close(r.eqL[m],-188,1e-9)&&close(r.eqP[m],-188,1e-9),'eq>=0 유지, eqL/eqP=-188',{eq:r.eq[m],eqL:r.eqL[m],eqP:r.eqP[m]});
+  ok(close(sumNet,-288,1e-9)&&close(r.eqP[m]-100,sumNet,1e-9)&&close(r.eqP[m]-100,idSum,1e-9),'eqP[end]-100 === pnl 항등식 === sum(yearlyPnl.net) === -288',{sumNet,idSum,diff:r.eqP[m]-100});
+  ok(tRows.length===1&&close(tRows[0].amt,10,1e-9),'자산 0 구간에 0원 T 거래 행이 쌓이지 않음',tRows);
+  const s1=E.stats(r.eqP,ds),s2=E.statsLite(r.eqP,E.yearsOf(ds));
+  ok(fin(s1)&&fin(s2)&&s1.cagr===-1&&s2.cagr===-1&&close(s1.mdd,s2.mdd,1e-12)&&close(s1.sh,s2.sh,1e-12)&&close(s1.ca,s2.ca,1e-12),'음수 eqP에서 stats/statsLite 유한값 및 cagr=-1 일치',{s1,s2})}
+ // (c-2) 납부일(2025-05-01)부터 자산이 0이면 T 행 0건, unpaid=198 유지
+ {const ds=['2024-01-02','2024-06-03','2024-06-04','2024-06-05','2024-06-06','2025-04-30','2025-05-01','2025-05-02','2025-05-05'];
+  const px=ds.map(d=>d<='2024-06-03'?100:(d<='2024-06-06'?1000:0));
+  const evs=[{f:ds.map(d=>d==='2024-06-03'),t:0,d:1,fill:'c',label:'s'},{f:ds.map(d=>d==='2024-06-05'),t:1,d:1,fill:'c',label:'b'}];
+  const r=E.simulateTargets(ds,px,null,evs,{delay:1,init:1,cashRate:0,tax:.22,fee:0});
+  ok(r.paid===0&&close(r.unpaid,198,1e-9)&&r.list.filter(x=>x.side==='T').length===0&&r.eqL[ds.length-1]===-198,'납부일 자산 0이면 T 행 0건, unpaid=198',{paid:r.paid,unpaid:r.unpaid,t:r.list.filter(x=>x.side==='T').length})}
+ // (b) makeTaxer 수준 이월·자동 상환 (simulateTargets 는 자산 전량 소진 후 자금 유입 수단이 없음)
+ {const ds=['2024-01-02','2024-12-31','2025-05-01','2025-05-02','2025-05-05','2026-05-01','2026-05-04'];
+  const tx=E.makeTaxer(ds,.22);
+  ok(tx.step(0)===0,'makeTaxer 첫날 due=0');tx.rec(900);
+  ok(tx.step(1)===0,'makeTaxer 같은 해 due=0');
+  const due1=tx.step(2);ok(close(due1,198,1e-9),'2025-05-01 due=198',due1);
+  const pay1=Math.min(10,due1);tx.defer(ds[2],due1-pay1);ok(close(tx.pending(),188,1e-9),'부분 납부 10 후 pending=188',tx.pending());
+  const due2=tx.step(3);ok(close(due2,188,1e-9),'다음 거래일 2025-05-02에 이월 188 재청구',due2);
+  const pay2=Math.min(500,due2);if(due2-pay2>1e-12)tx.defer(ds[3],due2-pay2);
+  ok(close(pay1+pay2,198,1e-9)&&tx.pending()===0&&tx.step(4)===0,'자산 500 확보 시 이월 188 전액 상환, 총 납부 198, pending=0',{pay1,pay2,p:tx.pending()});
+  // 연도 경계 이월 + 신규 세금 합산
+  tx.rec(100);const due3=tx.step(4);tx.defer(ds[4],0);
+  tx.step(5);tx.defer(ds[5],22); // 2025년분 22 중 미납 가정
+  const due4=tx.step(6);ok(close(due3,0)&&close(due4,22,1e-9),'이월 22 다음 거래일 유지',due4);
+  const tx2=E.makeTaxer(['2024-01-02','2025-05-01','2026-05-01','2026-05-04'],.22);
+  tx2.step(0);tx2.rec(900);const dA=tx2.step(1);tx2.defer('2025-05-01',dA-10);tx2.rec(200);
+  const dB=tx2.step(2);ok(close(dB,188+44,1e-9),'연도 넘긴 이월 188 + 신규 44 합산 청구 232',dB);
+  tx2.defer('2026-05-01',dB-100);ok(close(tx2.pending(),132,1e-9)&&close(tx2.step(3),132,1e-9),'부분 상환 100 후 잔액 132 이월',tx2.pending())}
+ // (d) stats / statsLite: 0·음수·짧은 길이·0년 경계에서 NaN/Infinity 없음
+ {const cases=[
+   {ds:['2024-01-02','2024-06-03','2025-01-02'],e:[100,0,0],wantCg:-1},
+   {ds:['2024-01-02','2024-06-03','2025-01-02'],e:[100,0,-188],wantCg:-1},
+   {ds:['2024-01-02','2024-06-03','2025-01-02','2025-06-03'],e:[100,0,50,120],wantCg:null},
+   {ds:['2024-01-02','2024-01-03'],e:[100,0],wantCg:0},
+   {ds:['2024-01-02'],e:[100],wantCg:0},
+   {ds:['2024-01-02','2024-01-02','2024-01-02'],e:[100,90,-10],wantCg:0}];
+  for(const c of cases){const y=E.yearsOf(c.ds),s1=E.stats(c.e,c.ds),s2=E.statsLite(c.e,y);
+   ok(fin(s1)&&fin(s2),'stats/statsLite 유한값',c);
+   if(c.wantCg!==null)ok(s1.cagr===c.wantCg&&s2.cagr===c.wantCg,'cagr 기대값 일치',{c,s1:s1.cagr,s2:s2.cagr});
+   ok(close(s1.tot,s2.tot,1e-12)&&close(s1.mdd,s2.mdd,1e-12)&&close(s1.cagr,s2.cagr,1e-12)&&close(s1.sh,s2.sh,1e-12)&&close(s1.ca,s2.ca,1e-12),'stats와 statsLite 일치',c)}}}
 console.log(bad?`\n실패 ${bad} / 검사 ${checks}`:`\n모든 엔진 검사 통과 (${checks}개 조건 + 퍼즈)`);process.exit(bad?1:0);

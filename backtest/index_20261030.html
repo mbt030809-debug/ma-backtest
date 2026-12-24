@@ -166,8 +166,14 @@ if($('en3').checked){btm();const bf=await bottomF(full,fpx,xs,e),t=pctChk($('bt3
 if(r.up!=null)evs.push({f:pos.map(i=>c.up[i]),t:r.up,d:r.du,fill:r.fu,label:`이평${r.k} ${r.n}일↑ → ${pctTxt(r.up)}${r.fu==='o'?' (시가)':' (종가)'}`,rk:r.k,dir:'up'});
 if(r.dn!=null)evs.push({f:pos.map(i=>c.dn[i]),t:r.dn,d:r.dd,fill:r.fd,label:`이평${r.k} ${r.n}일↓ → ${pctTxt(r.dn)}${r.fd==='o'?' (시가)':' (종가)'}`,rk:r.k,dir:'dn'})});
 return evs}
-// 시가 체결을 쓰는 이벤트가 있으면 매매 종목의 수정 시가 배열(날짜 정렬)을 만든다. 시가가 없는 시세(예전 캐시)면 안내
-function openArr(evs,rows,dates){if(!evs.some(x=>x.fill==='o'))return null;const m=new Map();(rows||[]).forEach(r=>{if(r[2]>0)m.set(r[0],r[2])});const ox=dates.map(d=>m.get(d));if(ox.some(v=>!(v>0)))throw Error('시가 데이터가 없습니다. 알림·설정 탭의 "시세 캐시 지우기" 후 다시 실행하세요');return ox}
+// 시가 체결을 쓰는 이벤트가 있으면 수정 시가 배열(날짜 정렬)을 만든다. 시가가 없는 날은 NaN(엔진이 그 주문 전체를 종가로 체결). 시가가 하나도 없는 시세면 안내
+const NOOPEN=x=>`${x?x+' ':''}시가 데이터가 없습니다. 알림·설정 탭의 "시세 캐시 지우기" 후 다시 실행하세요`;
+function openCol(rows,dates,name){const m=new Map();(rows||[]).forEach(r=>{if(r[2]>0)m.set(r[0],r[2])});if(!m.size)throw Error(NOOPEN(name));return dates.map(d=>m.has(d)?m.get(d):NaN)}
+function openArr(evs,rows,dates,name){return evs.some(x=>x.fill==='o')?openCol(rows,dates,name):null}
+// 방어 ETF 시가: rowsBy[종목]=[날짜,종가,시가] 목록 → 종목별 배열
+const openAltArr=(rowsBy,syms,dates)=>syms.map(a=>openCol(rowsBy[a],dates,a));
+// 현재 설정에 시가 체결 신호가 있는지
+const needOpenNow=()=>($('en3').checked&&$('fb3').value==='o')||activeRules().some(r=>(r.up!=null&&r.fu==='o')||(r.dn!=null&&r.fd==='o'));
 const KEY='mabt_settings_v1',IDS=['sig','trd','cmp','s','init','cash','delay','db3','fb3','bm3','bv3','bt3','tax','fee','sk','mddlim','alt','altsort','altref','altpin','altk2'];
 // ---- 규칙 목록 화면 ----
 const ea=v=>String(v==null?'':v).replace(/"/g,'&quot;');
@@ -192,9 +198,9 @@ restore();renderRules();bindRules();
 $('pxclr').onclick=()=>{try{for(let i=localStorage.length-1;i>=0;i--){const n=localStorage.key(i);if(n&&n.startsWith(PXK))localStorage.removeItem(n)}}catch(x){}pxMem.clear();liteCover.clear();idbClear();pxStat()};
 addEventListener('change',save);addEventListener('click',()=>setTimeout(save,0));
 // 시세 캐시: 종목별로 2000-01-01~종료일 전체를 한 번 받아 저장(localStorage), 3일 뒤 자동 삭제. 같은 종목·기간은 API를 다시 부르지 않음
-const pxKind={},kindTxt=x=>pxKind[x]=='adj'?'배당 포함(수정종가)':pxKind[x]=='close'?'가격만·배당 미포함':'';
-try{for(let i=localStorage.length-1;i>=0;i--){const n=localStorage.key(i);if(n&&(n.startsWith('mabt_px_v1|')||n.startsWith('mabt_px_v2|')))localStorage.removeItem(n)}}catch(x){}
-const PXK='mabt_px_v3|',PXTTL=3*864e5,pxMem=new Map(),pxFly=new Map();
+const pxKind={},pxOld=new Set(),kindTxt=x=>[pxKind[x]=='adj'?'배당 포함(수정종가)':pxKind[x]=='close'?'가격만·배당 미포함':'',pxOld.has(x)?'⚠ 새 시세를 받지 못해 저장된 시세 사용':''].filter(Boolean).join(' · ');
+try{for(let i=localStorage.length-1;i>=0;i--){const n=localStorage.key(i);if(n&&(n.startsWith('mabt_px_v1|')||n.startsWith('mabt_px_v2|')||n.startsWith('mabt_px_v3|')))localStorage.removeItem(n)}}catch(x){}
+const PXK='mabt_px_v4|',PXTTL=3*864e5,pxMem=new Map(),pxFly=new Map();
 function pxRead(sym){let o=pxMem.get(sym);if(!o){try{o=JSON.parse(localStorage.getItem(PXK+sym)||'null')}catch(x){}if(o)pxMem.set(sym,o)}
 if(o&&Date.now()-o.t>PXTTL){pxMem.delete(sym);try{localStorage.removeItem(PXK+sym)}catch(x){}o=null}return o}
 function pxWrite(sym,o){pxMem.set(sym,o);const v=JSON.stringify(o);for(let k=0;k<20;k++){try{localStorage.setItem(PXK+sym,v);return}catch(x){const ks=[];for(let i=0;i<localStorage.length;i++){const n=localStorage.key(i);if(n.startsWith(PXK)&&n!=PXK+sym){try{ks.push([n,JSON.parse(localStorage.getItem(n)).t])}catch(y){ks.push([n,0])}}}
@@ -202,19 +208,28 @@ if(!ks.length)return;ks.sort((a,b)=>a[1]-b[1]);localStorage.removeItem(ks[0][0])
 function pxClean(){try{for(let i=localStorage.length-1;i>=0;i--){const n=localStorage.key(i);if(n&&n.startsWith(PXK)){try{if(Date.now()-JSON.parse(localStorage.getItem(n)).t>PXTTL)localStorage.removeItem(n)}catch(y){localStorage.removeItem(n)}}}}catch(x){}}
 function pxStat(){try{let n=0,newest=0;for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(PXK)){n++;try{newest=Math.max(newest,JSON.parse(localStorage.getItem(k)).t)}catch(y){}}}
 $('pxinfo').textContent=n?`저장된 시세 ${n}종목 · 최근 갱신 ${new Date(newest).toLocaleString('ko-KR')} · 3일 후 자동 삭제`:'저장된 시세 없음'}catch(x){}}
-// 대량 후보용 압축 저장(날짜 정수 + 가격 Float64): 1000개여도 수십 MB
+// 대량 후보용 압축 저장(날짜 정수 + 종가·시가 Float64, 시가가 없으면 NaN): 1000개여도 수십 MB
 const liteCover=new Map(),i2sMemo=new Map(),i2s=n=>{let t=i2sMemo.get(n);if(!t){const y=(n/10000)|0,m=((n/100)|0)%100,d=n%100;t=y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');i2sMemo.set(n,t)}return t};
 const s2i=t=>+t.slice(0,4)*10000+ +t.slice(5,7)*100+ +t.slice(8,10);
-function compactRows(rows){const n=rows.length,d=new Uint32Array(n),p=new Float64Array(n);for(let i=0;i<n;i++){d[i]=s2i(rows[i][0]);p[i]=rows[i][1]}return{d,p}}
-function rowsFromCompact(c,s,e){const a=s2i(s),b=s2i(e),out=[];for(let i=0;i<c.d.length;i++)if(c.d[i]>=a&&c.d[i]<=b)out.push([i2s(c.d[i]),c.p[i]]);return out}
-// 마지막으로 마감된 미국 거래일(뉴욕 시각 16:15 이후면 오늘, 아니면 어제). 장중 미완성 봉을 종가로 저장·사용하지 않기 위함
-function lastClosed(){try{const p={};for(const x of new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()))p[x.type]=x.value;
-const d=`${p.year}-${p.month}-${p.day}`;if(+p.hour*60+ +p.minute>=975)return d;const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()-1);return t.toISOString().slice(0,10)}catch(x){const t=new Date(Date.now()-864e5);return t.toISOString().slice(0,10)}}
+function compactRows(rows){const n=rows.length,d=new Uint32Array(n),p=new Float64Array(n),o=new Float64Array(n);for(let i=0;i<n;i++){d[i]=s2i(rows[i][0]);p[i]=rows[i][1];o[i]=rows[i][2]>0?rows[i][2]:NaN}return{d,p,o}}
+function rowsFromCompact(c,s,e){const a=s2i(s),b=s2i(e),out=[];for(let i=0;i<c.d.length;i++)if(c.d[i]>=a&&c.d[i]<=b)out.push(c.o?[i2s(c.d[i]),c.p[i],c.o[i]>0?c.o[i]:NaN]:[i2s(c.d[i]),c.p[i]]);return out}
+// 마지막으로 마감된 미국 거래일(뉴욕 시각 16:15 이후면 오늘, 아니면 어제. 토·일요일이면 금요일). 장중 미완성 봉을 종가로 저장·사용하지 않기 위함
+const nyNow=()=>{const p={};for(const x of new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()))p[x.type]=x.value;return{d:`${p.year}-${p.month}-${p.day}`,m:+p.hour*60+ +p.minute}};
+function lastClosed(){let d,back=1;try{const w=nyNow();d=w.d;if(w.m>=975)back=0}catch(x){d=new Date().toISOString().slice(0,10)}
+const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()-back);const g=t.getUTCDay();if(g==6||g==0)t.setUTCDate(t.getUTCDate()-(g==6?1:2));return t.toISOString().slice(0,10)}
+// 캐시 적중 판정: rt=실제 마지막 봉 날짜, cu=그때 요청한 상한, ct=조회 시각.
+// 봉이 상한까지 있으면 적중. 상한까지 물어봤는데 봉이 없으면(휴장일·제공 지연) 상한이 오늘이면 20분, 지난 날이면 6시간 동안만 다시 묻지 않음
+function pxFresh(rt,cu,ct,upto){if(rt&&rt>=upto)return true;if(!(cu&&cu>=upto))return false;let today;try{today=nyNow().d}catch(x){today=new Date().toISOString().slice(0,10)}const age=Date.now()-(ct||0);return age>=0&&age<(upto>=today?20*6e4:6*36e5)}
 const capE=e=>{const l=lastClosed();return e<l?e:l};
-async function load(sym,s,e){const ce=capE(e),lc=liteCover.get(sym);if(lc&&lc.rf<=s&&lc.rt>=ce)return rowsFromCompact(lc,s,e);const hit=pxRead(sym),from=s<'2000-01-01'?s:'2000-01-01';
-if(hit&&hit.rf<=s&&hit.rt>=ce){if(hit.pt)pxKind[sym]=hit.pt;return hit.rows.filter(r=>r[0]>=s&&r[0]<=ce)}
-const key=sym+'|'+from+'|'+ce;let p=pxFly.get(key);if(!p){p=(async()=>{const r=await fetch(`/api/prices?symbol=${encodeURIComponent(sym)}&start=${from}&end=${e}`);const j0=await r.json();if(j0.error)throw Error(j0.error);const j=j0.filter(x=>x[0]<=ce);const pt=r.headers.get('X-Price-Type')||'';if(pt)pxKind[sym]=pt;pxWrite(sym,{t:Date.now(),rf:from,rt:ce,rows:j,pt});pxStat();return j})().finally(()=>pxFly.delete(key));pxFly.set(key,p)}
-const rows=await p;return rows.filter(r=>r[0]>=s&&r[0]<=ce)}
+// needOpen: 시가 체결에 쓸 종목이면 true (시가 없는 압축 캐시를 쓰지 않음)
+async function load(sym,s,e,needOpen){const ce=capE(e),lc=liteCover.get(sym);if(lc&&lc.rf<=s&&(!needOpen||lc.o)&&(lc.rt>=ce||(lc.cu>=ce&&Date.now()-lc.ct<20*6e4)))return rowsFromCompact(lc,s,e);const hit=pxRead(sym),from=s<'2000-01-01'?s:'2000-01-01',cut=rows=>rows.filter(r=>r[0]>=s&&r[0]<=ce);
+if(hit&&hit.rf<=s&&pxFresh(hit.rt,hit.cu,hit.ct,ce)){if(hit.pt)pxKind[sym]=hit.pt;return cut(hit.rows)}
+const key=sym+'|'+from+'|'+ce;let p=pxFly.get(key);if(!p){p=(async()=>{const r=await fetch(`/api/prices?symbol=${encodeURIComponent(sym)}&start=${from}&end=${e}`);const j0=await r.json();if(j0.error)throw Error(j0.error);const j=j0.filter(x=>x[0]<=ce);const pt=r.headers.get('X-Price-Type')||'';if(pt)pxKind[sym]=pt;
+if(j.length){const now=Date.now();pxOld.delete(sym);pxWrite(sym,{t:now,ct:now,rf:from,rt:j[j.length-1][0],cu:ce,rows:j,pt});pxStat()}return j})().finally(()=>pxFly.delete(key));pxFly.set(key,p)}
+// 새로 받지 못하면(오류·빈 응답) 저장된 시세를 덮어쓰지 않고 그대로 사용
+const old=hit&&hit.rf<=s&&hit.rows.length?hit:null;let rows;try{rows=await p}catch(x){if(!old)throw x;rows=[]}
+if(!rows.length&&old){pxOld.add(sym);if(old.pt)pxKind[sym]=old.pt;rows=old.rows}
+return cut(rows)}
 pxClean();setTimeout(()=>idbClean(),3000);
 const chkInit=()=>{const v=+$('init').value;if($('init').value.trim()===''||!isFinite(v)||v<0||v>100)throw Error('초기 주식 비율은 0~100 사이 숫자여야 합니다')};
 const btm=()=>{const a=$('bm3').value.trim(),b=$('bv3').value.trim(),m=+a/100,g=+b/100;if(a===''||b===''||!isFinite(m)||!isFinite(g))throw Error('바닥 신호 기준값(MACD/가격 %, VIX−실현변동성 %p)을 숫자로 입력하세요');return{m,g}};
@@ -246,14 +261,14 @@ let altSyms=(Array.isArray(altIn)?altIn:String(altIn).split(',')).map(x=>String(
 if(altSyms.length==1&&altSyms[0]=='AUTO'){const list=[...new Set(($('altlist').value.trim()?$('altlist').value.split(','):(UNI||LC_ALL).slice(0,20)).map(x=>x.trim().toUpperCase()).filter(Boolean))];const okc=await Promise.all(list.map(async x=>{try{const r=await load(x,s,e);return r.length&&dday(s,r[0][0])<=5?x:null}catch(_){return null}}));altSyms=okc.filter(Boolean);if(!altSyms.length)throw Error('AUTO: 시작일에 데이터가 있는 방어자산 후보가 없습니다 (시작일을 늦추거나 후보를 바꾸세요)')}
 altSyms=[...new Set(altSyms)].filter(x=>x!=trd);const alt=altSyms.join('+');
 checkSyms([sig,trd,...cmp,...altSyms]);const tp=+$('tax').value||0,fp=+$('fee').value||0;if(!(tp>=0&&tp<=100))throw Error('세율은 0~100% 사이여야 합니다');if(!(fp>=0&&fp<=20))throw Error('수수료는 0~20% 사이여야 합니다');
-let trdRows=null;const syms=[...new Set([sig,trd,...cmp,...altSyms])],data={};await Promise.all(syms.map(async x=>{const r=await load(x,x==sig?xs:s,e);data[x]=new Map(r);if(x==trd)trdRows=r}));
+const needO=needOpenNow(),rowsBy={},syms=[...new Set([sig,trd,...cmp,...altSyms])],data={};await Promise.all(syms.map(async x=>{const r=await load(x,x==sig?xs:s,e,needO&&(x==trd||altSyms.includes(x)));data[x]=new Map(r);rowsBy[x]=r}));
 const full=[...data[sig].keys()].sort(),s2=readyStart(full,maxN,s);if(s2==null)throw Error(`${sig} 데이터(${full.length}일)가 이동평균 기간(${maxN}일)보다 짧아 신호를 만들 수 없습니다`);const dates=full.filter(d=>d>=s2&&data[trd].has(d));if(dates.length<3)throw Error('겹치는 데이터가 부족합니다');
 const altP=altSyms.map(a=>alignAlt(data[a],dates)),PB=x=>backfill(alignAlt(data[x],dates));{const none=altSyms.filter((a,k)=>!altP[k].some(Number.isFinite));if(none.length)throw Error(`${none.join(', ')} 방어 ETF 데이터가 백테스트 기간(${dates[0]}~${dates.at(-1)})에 없습니다`)}
 if(!silent)showChk([...[...new Set([sig,trd,...cmp,...altSyms])].map(x=>dataCheck(x+(kindTxt(x)?` [${kindTxt(x)}]`:''),rowsOf(data[x]))),...(sig!=trd?[alignCheck(data[sig],data[trd],sig,trd)].filter(Boolean):[]),periodCheck(sig,trd,s,dates,full,maxN,rowsOf(data[trd])[0][0]),...altSyms.filter(a=>rowsOf(data[a])[0][0]>dates[0]).map(a=>({name:`방어 ETF ${a}`,n:rowsOf(data[a]).length,from:rowsOf(data[a])[0][0],to:rowsOf(data[a]).at(-1)[0],warn:[`${a} 데이터가 ${rowsOf(data[a])[0][0]}부터라 그 전에는 현금으로 보유(이자만 받음), ${rowsOf(data[a])[0][0]}부터 ${a}로 보유`],info:''}))]);
 // 비교 종목은 전략 기간과 무관: 전략 구간(신호+매매 종목)에 데이터가 없는 날이 있으면 비교에서 제외(전략 기간이 줄어드는 것을 방지)
 const skipped=cmp.filter(x=>x!=sig&&x!=trd&&dates.some(d=>!data[x].has(d))),skippedTxt=skipped.map(x=>`${x}(데이터 ${rowsOf(data[x])[0]?.[0]||'없음'}~)`);cmp.splice(0,cmp.length,...cmp.filter(x=>!skipped.includes(x)));
 const fidx=new Map(full.map((d,i)=>[d,i])),P=x=>dates.map(d=>data[x].get(d)),fpx=full.map(d=>data[sig].get(d)),pos=dates.map(d=>fidx.get(d));
-let cashSim=null;const evs=await buildEvs(full,fpx,pos,xs,e),oo={delay,init,cashRate,tax:taxRate,fee:(+$('fee').value||0)/100,ox:openArr(evs,trdRows,dates),sigs:!silent};
+let cashSim=null;const evs=await buildEvs(full,fpx,pos,xs,e),oo={delay,init,cashRate,tax:taxRate,fee:(+$('fee').value||0)/100,ox:openArr(evs,rowsBy[trd],dates,trd),oy:alt&&evs.some(x=>x.fill==='o')?openAltArr(rowsBy,altSyms,dates):null,sigs:!silent};
 const sim=simulateTargets(dates,P(trd),alt?altP:null,evs,oo),w=sim.w;if(alt&&!silent)cashSim=simulateTargets(dates,P(trd),null,evs,oo);
 if(silent){const st=stats(sim.eqP,dates),ath0=e=>e.map((v,i)=>i==e.length-1?v-Math.max(0,v-100)*taxRate:v),bhA=altSyms.length>1?(()=>{const bs=altSyms.map(a=>buyHold(PB(a)));return bs[0].map((_,i)=>bs.reduce((q,b)=>q+b[i],0)/bs.length)})():(altSyms.length?buyHold(PB(altSyms[0])):null);
 return{st,pnl:sim.pnl,paid:sim.paid,trades:sim.trades,from:dates[0],to:dates.at(-1),n:dates.length,dates,e:sim.eqP,bhTrd:ath0(buyHold(P(trd))),bhSig:sig!=trd?ath0(buyHold(P(sig))):null,bhAlt:bhA?ath0(bhA):null,sigN:sig,trdN:trd}}
@@ -265,15 +280,15 @@ $('resSec').style.display='';out.forEach((o,i)=>{o.st=stats(o.e,dates);o.c=COL[i
 {const a=out[0].st,h=out.find(o=>o.name.startsWith(trd+' 보유')),pct=v=>(v*100).toFixed(1)+'%',k=(t,v,sub,c)=>`<div class="kpi"><span>${t}</span><b class="${c||''}">${v}</b><small>${sub||''}</small></div>`;
 $('kpi').innerHTML=k('누적 수익',pct(a.tot),h?`${trd} 보유 ${pct(h.st.tot)}`:'',cl(a.tot))+k('최대 낙폭(MDD)',pct(a.mdd),h?`${trd} 보유 ${pct(h.st.mdd)}`:'','neg')+k('샤프',a.sh.toFixed(2),h?`${trd} 보유 ${h.st.sh.toFixed(2)}`:'')+k('칼마',(a.ca||0).toFixed(2),`매매 ${sim.trades}회 · 세후`)}try{renderSigs(ctx,dates,w)}catch(x){}draw(out,dates,ctx);
 buildLegend('lg',out,()=>'<span><i style="background:rgba(47,158,68,.5)"></i>초록 배경=보유</span><span><i style="background:rgba(224,49,49,.45)"></i>빨강 배경='+(alt?alt:'현금')+'</span>'+maLegend(ctx).join('')+sigLegend(ctx.trades).join('')+'<span class="mut">(회색 점=세금 납부용 매도)</span>',()=>draw(out,dates,ctx));
-const inv=w.slice(1).reduce((a,b)=>a+b,0)/(dates.length-1);
+const overdue=overdueTax(sim,dates),inv=w.slice(1).reduce((a,b)=>a+b,0)/(dates.length-1);
 {const yp=yearlyPnl(dates,sim),tt=k=>yp.reduce((a,x)=>a+x[k],0),sg2=v=>(v>=0?'+':'')+v.toFixed(1);
 $('yp').innerHTML='<tr><th>연도</th><th>수익(세전)</th><th>└ 실현(매도)</th><th>세금(납부액)</th><th>순수익</th><th>순수익률</th></tr>'+yp.map(x=>`<tr><td>${x.y}</td><td class="${cl(x.gross)}">${sg2(x.gross)}</td><td class="${cl(x.real)}">${sg2(x.real)}</td><td class="mut">${x.tax.toFixed(1)}</td><td class="${cl(x.net)}"><b>${sg2(x.net)}</b></td><td class="${cl(x.ret)}">${pc(x.ret)}</td></tr>`).join('')+`<tr style="font-weight:600"><td>합계</td><td class="${cl(tt('gross'))}">${sg2(tt('gross'))}</td><td class="${cl(tt('real'))}">${sg2(tt('real'))}</td><td class="mut">${tt('tax').toFixed(1)}</td><td class="${cl(tt('net'))}">${sg2(tt('net'))}</td><td></td></tr>`;
 $('ypnote').textContent='순수익 = 수익 − 세금. 세금은 그 해 매도 손익에 대한 것으로 다음 해 5/1 납부(마지막 해는 전량 매도 가정).'}
-$('pnl').innerHTML=pnlHtml(sim.pnl,trd,altSyms);$('pnlnote').textContent='시작 자산 100 기준. 수수료는 각 손익에 포함.';
-$('sum').innerHTML='<tr><th>구분</th><th>누적</th><th>MDD</th><th>샤프</th><th>칼마</th></tr>'+out.map(o=>`<tr><td>${o.name}</td><td class="${cl(o.st.tot)}">${pc(o.st.tot)}</td><td class="neg">${pc(o.st.mdd)}</td><td>${o.st.sh.toFixed(2)}</td><td>${(o.st.ca||0).toFixed(2)}</td></tr>`).join('')+`<tr><td colspan="5" class="mut">${dates[0]} ~ ${dates.at(-1)} · 평균 주식비중 ${(inv*100).toFixed(0)}% · 매매 ${sim.trades}회 · 납부세금 ${sim.paid.toFixed(1)}(시작=100 기준) · 샤프=무위험 0% 연환산${skipped.length?' · 비교 제외(기간 부족): '+skippedTxt.join(', '):''}</td></tr>`;
+$('pnl').innerHTML=pnlHtml(sim.pnl,trd,altSyms,overdue);$('pnlnote').textContent='시작 자산 100 기준. 수수료는 각 손익에 포함.';
+$('sum').innerHTML='<tr><th>구분</th><th>누적</th><th>MDD</th><th>샤프</th><th>칼마</th></tr>'+out.map(o=>`<tr><td>${o.name}</td><td class="${cl(o.st.tot)}">${pc(o.st.tot)}</td><td class="neg">${pc(o.st.mdd)}</td><td>${o.st.sh.toFixed(2)}</td><td>${(o.st.ca||0).toFixed(2)}</td></tr>`).join('')+`<tr><td colspan="5" class="mut">${dates[0]} ~ ${dates.at(-1)} · 평균 주식비중 ${(inv*100).toFixed(0)}% · 매매 ${sim.trades}회 · 납부세금 ${sim.paid.toFixed(1)}(시작=100 기준) · 샤프=무위험 0% 연환산${skipped.length?' · 비교 제외(기간 부족): '+skippedTxt.join(', '):''}</td></tr>`+(overdue>0?`<tr id="unpaidWarn"><td colspan="5" class="neg"><b>⚠ 미납 세금 ${overdue.toFixed(1)}</b> (시작=100 기준) · 5/1 에 자산이 모자라 내지 못한 세금입니다. 누적 수익과 MDD 에 빚으로 반영했습니다.</td></tr>`:'');
 const ys=Object.keys(out[0].st.yr);$('yr').innerHTML='<tr><th>연도</th>'+out.map(o=>`<th>${o.name}</th>`).join('')+'</tr>'+ys.map(y=>`<tr><td>${y}</td>${out.map(o=>`<td class="${cl(o.st.yr[y])}">${pc(o.st.yr[y])}</td>`).join('')}</tr>`).join('');
 const nf=v=>v.toLocaleString('ko-KR',{maximumFractionDigits:2});$('trsum').textContent=`매수·매도 내역 (${sim.list.length}건, 시작=100 기준 금액)`;
-$('trd2').innerHTML='<tr><th>신호 (한국시간)</th><th>체결 (한국시간)</th><th>구분</th><th>자산</th><th>규칙</th><th>체결가</th><th>수량</th><th>금액</th><th>실현손익</th><th>세금</th><th>현금</th><th>보유수량</th></tr>'+sim.list.map(t=>t.side=='T'?`<tr style="background:rgba(224,49,49,.08)"><td></td><td>${kst(dates[t.i],'c',1)}</td><td class="neg">세금</td><td></td><td>${t.rule}</td><td></td><td></td><td>${nf(t.amt)}</td><td></td><td>${nf(t.tax)}</td><td>${nf(t.cash)}</td><td></td></tr>`:`<tr><td>${kst(dates[t.si],'c',1)}</td><td>${kst(dates[t.i],t.asset!='Y'&&/\(시가\)/.test(t.rule||'')?'o':'c',1)}</td><td class="${t.side=='B'?'pos':'neg'}">${t.side=='B'?'매수':'매도'}</td><td>${t.asset=='Y'?(altSyms[t.yi||0]||alt):trd}</td><td>${t.rule}</td><td>${nf(t.price)}</td><td>${t.qty.toFixed(4)}</td><td>${nf(t.amt)}</td><td class="${(t.gain||0)>=0?'pos':'neg'}">${t.gain==null?'':nf(t.gain)}</td><td>${t.tax>0.005?nf(t.tax):''}</td><td>${nf(t.cash)}</td><td>${t.sh.toFixed(4)}</td></tr>`).join('');
+$('trd2').innerHTML='<tr><th>신호 (한국시간)</th><th>체결 (한국시간)</th><th>구분</th><th>자산</th><th>규칙</th><th>체결가</th><th>수량</th><th>금액</th><th>실현손익</th><th>세금</th><th>현금</th><th>보유수량</th></tr>'+sim.list.map(t=>t.side=='T'?`<tr style="background:rgba(224,49,49,.08)"><td></td><td>${kst(dates[t.i],'c',1)}</td><td class="neg">세금</td><td></td><td>${t.rule}</td><td></td><td></td><td>${nf(t.amt)}</td><td></td><td>${nf(t.tax)}</td><td>${nf(t.cash)}</td><td></td></tr>`:`<tr><td>${kst(dates[t.si],'c',1)}</td><td>${kst(dates[t.i],(t.fill?t.fill==='o':(t.asset!=='Y'&&/\(시가\)/.test(t.rule||'')))?'o':'c',1)}</td><td class="${t.side=='B'?'pos':'neg'}">${t.side=='B'?'매수':'매도'}</td><td>${t.asset=='Y'?(altSyms[t.yi||0]||alt):trd}</td><td>${t.rule}</td><td>${nf(t.price)}</td><td>${t.qty.toFixed(4)}</td><td>${nf(t.amt)}</td><td class="${(t.gain||0)>=0?'pos':'neg'}">${t.gain==null?'':nf(t.gain)}</td><td>${t.tax>0.005?nf(t.tax):''}</td><td>${nf(t.cash)}</td><td>${t.sh.toFixed(4)}</td></tr>`).join('');
 window._dbgRun={settings:null,sim:{trades:sim.trades,paid:sim.paid,n:sim.list.length,first:sim.list.slice(0,25).map(t=>({신호일:dates[t.si],체결일:dates[t.i],구분:t.side,규칙:t.rule,가격:+t.price.toFixed(3),금액:+t.amt.toFixed(2),손익:t.gain==null?null:+t.gain.toFixed(2),세금:+t.tax.toFixed(2)}))},mdd:{strategy:mddInfo(out[0].e,dates),buyhold:mddInfo(out[1].e,dates)},range:[dates[0],dates.at(-1)],days:dates.length,out:out.map(o=>({name:o.name,tot:o.st.tot,mdd:o.st.mdd,sh:o.st.sh}))};
 window._last=[out,dates,ctx];$('resSec').style.display='';$('defSec').style.display=''}catch(x){if(silent)return{error:x.message};$('err').textContent=x.message}}
 // ---- 차트 줌·이동: 휠/버튼/핀치로 확대·축소, 드래그로 이동, 더블클릭 초기화 ----
@@ -299,13 +314,15 @@ const sigKey=t=>t.dir=='bt'?'R0':t.rk?'R'+t.rk:(t.side=='B'?'RB':'RS'),sigIgnore
 const sigCol=k=>k=='R0'?'#f08c00':k=='RB'?'#2f9e44':k=='RS'?'#e03131':RCOL[(+k.slice(1)-1)%RCOL.length];
 function sigLegend(trades){const seen=new Map();(trades||[]).forEach(t=>{if(sigIgnore(t))return;const k=sigKey(t);if(!seen.has(k))seen.set(k,t)});return[...seen.keys()].sort().map(k=>{const c=sigCol(k),t=seen.get(k),nm=k=='R0'?'바닥 신호':t.rk?String(t.rule).replace(/[↑↓] → .*$/,'').trim():(k=='RB'?'매수':'매도'),gl=k=='R0'?'★':'▲▼';return `<span class="lgk" data-k="mk:${k}" style="cursor:pointer;user-select:none;${HID['mk:'+k]?'opacity:.35;text-decoration:line-through':''}" title="눌러서 표시 켜기/끄기"><b style="color:${c}">${gl}</b> ${nm}</span>`})}
 function maLegend(ctx){return((ctx&&ctx.lines)||[]).map(o=>`<span class="lgk" data-k="ma:${o.name}" style="cursor:pointer;user-select:none;${HID['ma:'+o.name]?'opacity:.35;text-decoration:line-through':''}" title="눌러서 이평선 켜기/끄기"><i style="background:repeating-linear-gradient(90deg,${o.c} 0 5px,transparent 5px 8px);height:3px"></i>${o.name}</span>`)}
+// 0 이하 값(미납 세금 등)은 로그로 그릴 수 없으므로 그런 선이 보이면 선형 축을 쓰고 안내한다
+const logOk=ser=>!ser.some(o=>o.e.some(v=>v<=0)),noLogMsg=(g,L,T)=>{if($('log').checked)g.fillText('0 이하 값이 있어 선형 축으로 표시',L+6,T+12)};
 function draw(out,dates,ctx){const mls=((ctx&&ctx.lines)||[]).filter(o=>!HID['ma:'+o.name]),c=$('cv'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;c.width=W*dpr;c.height=H*dpr;const g=c.getContext('2d');g.scale(dpr,dpr);
-const lg=$('log').checked,f=v=>lg?Math.log(v):v,vis=out.filter(o=>!o.hidden),all=(vis.length?vis:out).flatMap(o=>o.e).filter(v=>v>0).map(f),L=50,B=22,T=8,R=8,n=dates.length,V=vw('cv',n),i0=Math.max(0,Math.floor(V.a)),i1=Math.min(n-1,Math.ceil(V.b)),all2=[...(vis.length?vis:out).flatMap(o=>o.e.slice(i0,i1+1)),...mls.flatMap(o=>o.e.slice(i0,i1+1))].filter(v=>v>0).map(f),lo=Math.min(...all2),hi=Math.max(...all2);
+const vis=out.filter(o=>!o.hidden),pos=logOk(vis.length?vis:out),lg=$('log').checked&&pos,f=v=>lg?Math.log(v):v,L=50,B=22,T=8,R=8,n=dates.length,V=vw('cv',n),i0=Math.max(0,Math.floor(V.a)),i1=Math.min(n-1,Math.ceil(V.b)),all2=[...(vis.length?vis:out).flatMap(o=>o.e.slice(i0,i1+1)),...mls.flatMap(o=>o.e.slice(i0,i1+1))].filter(Number.isFinite).map(f),lo=Math.min(...all2),hi=Math.max(...all2);
 const X=i=>L+(i-V.a)/((V.b-V.a)||1)*(W-L-R),Y=v=>T+(1-(f(v)-lo)/(hi-lo||1))*(H-T-B),st=getComputedStyle(document.body);g.font='11px system-ui';g.fillStyle=st.color;g.strokeStyle=st.getPropertyValue('--bd');
 // 배경: 보유 구간=초록, 현금 구간=빨강 (그날 수익률에 적용된 주식비중 기준)
 g.save();g.beginPath();g.rect(L,T,W-L-R,H-T-B);g.clip();if(ctx&&!out[0].hidden){let i=0;while(i<n){const h=ctx.w[i]>0.1;let j=i;while(j+1<n&&(ctx.w[j+1]>0.1)==h)j++;g.fillStyle=h?'rgba(47,158,68,.13)':'rgba(224,49,49,.11)';g.fillRect(X(i),T,X(Math.min(j+1,n-1))-X(i),H-T-B);i=j+1}g.fillStyle=st.color}g.restore();
 for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,y=T+(1-k/4)*(H-T-B);g.beginPath();g.moveTo(L,y);g.lineTo(W-R,y);g.stroke();g.fillText((lg?Math.exp(v):v).toFixed(0),4,y+4)}
-axisLabels(g,dates,X,V,L,W,R,H);
+axisLabels(g,dates,X,V,L,W,R,H);if(!pos)noLogMsg(g,L,T);
 g.save();g.beginPath();g.rect(L,T,W-L-R,H-T-B);g.clip();out.forEach(o=>{if(o.hidden)return;g.strokeStyle=o.c;g.lineWidth=1.6;g.beginPath();o.e.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.stroke()});
 // 이평선(신호 종목 가격 기준, 시작=100): 점선
 g.setLineDash([5,3]);mls.forEach(o=>{g.strokeStyle=o.c;g.lineWidth=1.3;g.beginPath();let st0=false;o.e.forEach((v,i)=>{if(!(v>0))return;st0?g.lineTo(X(i),Y(v)):(g.moveTo(X(i),Y(v)),st0=true)});g.stroke()});g.setLineDash([]);
@@ -398,9 +415,11 @@ if(syms.some(x=>!SYM_OK.test(x))){el.textContent='⚠️ 종목 코드가 올바
 const out=await Promise.all(syms.map(async x=>{try{const r=await load(x,'2000-01-01',e);if(!r.length)return`<div>⚠️ <b>${x}</b> 데이터 없음</div>`;const f=r[0][0],l=r.at(-1)[0],late=sd&&dday(sd,f)>5;return`<div>${late?'⚠️':'📅'} <b>${x}</b> 데이터 ${f} ~ ${l} (${r.length.toLocaleString()}일)${kindTxt(x)?' · '+kindTxt(x):''}${late?` — 시작일(${sd})보다 늦어 <b>${f}</b>부터 계산됨`:''}</div>`}catch(x2){return`<div>⚠️ <b>${x}</b> ${x2.message}</div>`}}));
 el.innerHTML=out.join('')}
 // 손익 분해: pnl={x:매매종목 손익, y:[방어자산별 손익], int:현금이자, tax:실현세금, unreal:미실현세금(청산가정)}
+// 납부일(5/1)이 지났는데 자산이 모자라 못 낸 세금. sim.unpaid 에는 아직 납부일이 안 된 지난해 세금도 들어 있어 따로 구분
+function overdueTax(sim,dates){if(!(sim.unpaid>0.005))return 0;const end=dates[dates.length-1];let due=0;for(const y in sim.taxY)if((+y+1)+'-05-01'<=end)due+=sim.taxY[y];const v=Math.min(sim.unpaid,due-sim.paid);return v>0.005?v:0}
 const sgn=v=>(v>=0?'+':'')+v.toFixed(1),pnlTot=p=>p.x+p.y.reduce((a,b)=>a+b,0)+p.int-p.tax-p.unreal;
-function pnlHtml(p,trd,alts){const yy=p.y.reduce((a,b)=>a+b,0),real=p.x+yy+p.int-p.tax,c=v=>v>=0?'pos':'neg',row=(n,v,b,k)=>`<tr${b?' style="font-weight:600"':''}><td>${n}</td><td class="${k||c(v)}">${sgn(v)}</td></tr>`;
-return '<tr><th>항목</th><th>손익</th></tr>'+row(`${trd} 손익 (보유 구간 수익 합)`,p.x)+alts.map((a,k)=>row(`${a} 손익 (방어 보유 구간 수익 합)`,p.y[k])).join('')+(p.int?row('현금 이자',p.int):'')+row('납부한 세금 (연 1회 정산)',-p.tax,0,'mut')+row('= 실제 자산 증가 (최종 − 100)',real,1)+row('미납 세금 + 마지막 즉시 청산 세금',-p.unreal,0,'mut')+row('= 세후 청산가치 손익',real-p.unreal,1)}
+function pnlHtml(p,trd,alts,od=0){const up=p.unpaidTax||0,yy=p.y.reduce((a,b)=>a+b,0),real=p.x+yy+p.int-p.tax,c=v=>v>=0?'pos':'neg',row=(n,v,b,k)=>`<tr${b?' style="font-weight:600"':''}><td>${n}</td><td class="${k||c(v)}">${sgn(v)}</td></tr>`;
+return '<tr><th>항목</th><th>손익</th></tr>'+row(`${trd} 손익 (보유 구간 수익 합)`,p.x)+alts.map((a,k)=>row(`${a} 손익 (방어 보유 구간 수익 합)`,p.y[k])).join('')+(p.int?row('현금 이자',p.int):'')+row('납부한 세금 (연 1회 정산)',-p.tax,0,'mut')+row('= 실제 자산 증가 (최종 − 100)',real,1)+(od>0?row('미납 세금(자산 부족 이월)',-od,0,'neg'):'')+(up-od>0.005?row('납부 예정 세금(다음 5/1)',od-up,0,'mut'):'')+row('마지막 즉시 청산 세금',up-p.unreal,0,'mut')+row('= 세후 청산가치 손익',real-p.unreal,1)}
 const rowsOf=m=>[...m.entries()].sort((a,b)=>a[0]<b[0]?-1:1);
 function mddInfo(e,dates){let pk=100,pi=0,worst=0,wp=0,wt=0;e.forEach((v,i)=>{if(v>pk){pk=v;pi=i}const d=v/pk-1;if(d<worst){worst=d;wp=pi;wt=i}});return{mdd:worst,peak:dates[wp],trough:dates[wt],peakVal:e[wp],troughVal:e[wt]}}
 const fmtT=x=>x<1?'1초 미만':x<60?Math.ceil(x)+'초':Math.floor(x/60)+'분 '+Math.ceil(x%60)+'초';
@@ -495,14 +514,14 @@ if(!sig||!trd)throw Error('기준 지표·매매 종목을 입력하세요');con
 const LSw=swLists();if(!LSw.length)throw Error('사용 중인 이평 규칙이 없습니다');const total=totOf(LSw),useB=$('en3').checked;if(useB)btm();
 if(total>MAXC)throw Error(`조합이 너무 많습니다 (${total.toLocaleString()}개, 최대 ${MAXC.toLocaleString()})`);
 const maxN=Math.max(...LSw.map(r=>Math.max(...r.n)),useB?150:0),ext=new Date(s);ext.setDate(ext.getDate()-Math.ceil(maxN*1.5)-14);const xs=ext.toISOString().slice(0,10);
-el.textContent='시세 받는 중…';const ds=await Promise.all([load(sig,xs,e),load(trd,s,e),...altS.map(a=>load(a,s,e))]);const ms=new Map(ds[0]),mt=new Map(ds[1]),mA=altS.map((a,i)=>new Map(ds[2+i]));const full=[...ms.keys()].sort(),s2=readyStart(full,maxN,s);if(s2==null)throw Error(`${sig} 데이터(${full.length}일)가 이동평균 기간(${maxN}일)보다 짧아 신호를 만들 수 없습니다`);const dates=full.filter(d=>d>=s2&&mt.has(d));if(dates.length<3)throw Error('겹치는 데이터가 부족합니다');
+el.textContent='시세 받는 중…';const needO=LSw.some(r=>r.fu.includes('o')||r.fd.includes('o'))||(useB&&$('fb3').value==='o');const ds=await Promise.all([load(sig,xs,e),load(trd,s,e,needO),...altS.map(a=>load(a,s,e,needO))]);const ms=new Map(ds[0]),mt=new Map(ds[1]),mA=altS.map((a,i)=>new Map(ds[2+i]));const full=[...ms.keys()].sort(),s2=readyStart(full,maxN,s);if(s2==null)throw Error(`${sig} 데이터(${full.length}일)가 이동평균 기간(${maxN}일)보다 짧아 신호를 만들 수 없습니다`);const dates=full.filter(d=>d>=s2&&mt.has(d));if(dates.length<3)throw Error('겹치는 데이터가 부족합니다');
 showChk([dataCheck(sig,rowsOf(ms)),dataCheck(trd,rowsOf(mt)),...(sig!=trd?[alignCheck(ms,mt,sig,trd)].filter(Boolean):[]),periodCheck(sig,trd,s,dates,full,maxN,rowsOf(mt)[0][0])]);
 const fpx=full.map(d=>ms.get(d)),idx=new Map(full.map((d,i)=>[d,i])),pos=dates.map(d=>idx.get(d)),px=dates.map(d=>mt.get(d)),py=altS.length?mA.map(m=>alignAlt(m,dates)):null;if(py){const none=altS.filter((a,k)=>!py[k].some(Number.isFinite));if(none.length)throw Error(`${none.join(', ')} 방어 ETF 데이터가 백테스트 기간에 없습니다`)}
 const bfAll=useB?await bottomF(full,fpx,xs,e):null,btT=pctOrNull($('bt3').value),bev=bfAll?{f:pos.map(i=>bfAll[i]),t:(btT==null?100:btT)/100,d:rdl('db3'),fill:$('fb3').value==='o'?'o':'c'}:null;
 const init=Math.min(100,Math.max(0,+$('init').value||0))/100,o={delay:Math.max(1,Math.floor(+$('delay').value||1)),init,cashRate:(+$('cash').value||0)/100,tax:(+$('tax').value||0)/100,fee:(+$('fee').value||0)/100};
-if(LSw.some(r=>r.fu.includes('o')||r.fd.includes('o'))||(bev&&bev.fill==='o'))o.ox=openArr([{fill:'o'}],ds[1],dates);
+if(needO){o.ox=openCol(ds[1],dates,trd);if(altS.length)o.oy=openAltArr(Object.fromEntries(altS.map((a,i)=>[a,ds[2+i]])),altS,dates)}
 const bhE=buyHold(px).map((v,i,a)=>i==a.length-1?v-Math.max(0,v-100)*o.tax:v),bh=stats(bhE,dates);
-const meta={lim:null,rk:LSw.map(r=>r.k),c1:Math.max(1,+RULES[LSw[0].k-1].nc||1),c2:LSw[1]?Math.max(1,+RULES[LSw[1].k-1].nc||1):1,sig,trd,fp:baseFp(),n3on:useB,alt:altS.join('+'),delay:o.delay,range:`${dates[0]}~${dates.at(-1)}`,bh:{tot:bh.tot,mdd:bh.mdd,sh:bh.sh,ca:bh.ca,taxed:o.tax>0}};
+const meta={ev:2,lim:null,rk:LSw.map(r=>r.k),c1:Math.max(1,+RULES[LSw[0].k-1].nc||1),c2:LSw[1]?Math.max(1,+RULES[LSw[1].k-1].nc||1):1,sig,trd,fp:baseFp(),n3on:useB,alt:altS.join('+'),delay:o.delay,range:`${dates[0]}~${dates.at(-1)}`,bh:{tot:bh.tot,mdd:bh.mdd,sh:bh.sh,ca:bh.ca,taxed:o.tax>0}};
 if(!swEngine)swEngine=await (await fetch('/engine_20261030.js')).text();
 if(swAW){swAW.terminate();swAW=null}swMeta=meta;swSeq++;
 // 멀티 워커: 조합 번호 공간을 코어 수만큼 나눠 동시에 계산 (백그라운드 실행, 화면 조작 가능)
@@ -542,10 +561,10 @@ $('altnote').innerHTML=top?`${d.byCorr?`후보 풀 ${d.total}개 → 기간 전�
 
 // ---- 현금보다 나은 방어자산 목록 + 차트 + 비교표 ----
 function lineChart(id,out,dates){const c=$(id),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight||320;c.width=W*dpr;c.height=H*dpr;const g=c.getContext('2d');g.scale(dpr,dpr);
-const lg=$('log').checked,f=v=>lg?Math.log(v):v,vis0=out.filter(o=>!o.hidden),all=(vis0.length?vis0:out).flatMap(o=>o.e).filter(v=>v>0).map(f),L=50,B=22,T=8,R=8,n=dates.length,V=vw(id,n),i0=Math.max(0,Math.floor(V.a)),i1=Math.min(n-1,Math.ceil(V.b)),all2=(vis0.length?vis0:out).flatMap(o=>o.e.slice(i0,i1+1)).filter(v=>v>0).map(f),lo=Math.min(...all2),hi=Math.max(...all2);
+const vis0=out.filter(o=>!o.hidden),pos=logOk(vis0.length?vis0:out),lg=$('log').checked&&pos,f=v=>lg?Math.log(v):v,L=50,B=22,T=8,R=8,n=dates.length,V=vw(id,n),i0=Math.max(0,Math.floor(V.a)),i1=Math.min(n-1,Math.ceil(V.b)),all2=(vis0.length?vis0:out).flatMap(o=>o.e.slice(i0,i1+1)).filter(Number.isFinite).map(f),lo=Math.min(...all2),hi=Math.max(...all2);
 const X=i=>L+(i-V.a)/((V.b-V.a)||1)*(W-L-R),Y=v=>T+(1-(f(v)-lo)/(hi-lo||1))*(H-T-B),st=getComputedStyle(document.body);g.font='11px system-ui';g.fillStyle=st.color;g.strokeStyle=st.getPropertyValue('--bd');g.textAlign='left';
 for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,y=T+(1-k/4)*(H-T-B);g.beginPath();g.moveTo(L,y);g.lineTo(W-R,y);g.stroke();g.fillText((lg?Math.exp(v):v).toFixed(0),4,y+4)}
-axisLabels(g,dates,X,V,L,W,R,H);
+axisLabels(g,dates,X,V,L,W,R,H);if(!pos)noLogMsg(g,L,T);
 g.save();g.beginPath();g.rect(L,T,W-L-R,H-T-B);g.clip();out.forEach(o=>{if(o.hidden)return;g.strokeStyle=o.c;g.lineWidth=o.w||1.6;g.setLineDash(o.dash?[5,4]:[]);g.beginPath();o.e.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.stroke()});g.setLineDash([]);g.restore()}
 // 시리즈를 백테스트 날짜(기준 전략의 날짜)에 맞춰 정렬 — 누락일은 직전 값으로 채움
 function alignSeries(series){const cd=series[0].dates;return{dates:cd,out:series.map(x=>{const m=new Map(x.dates.map((d,i)=>[d,x.e[i]])),v0=x.e.find(v=>v!=null)??100;let last=v0;const e=cd.map(d=>{let v=m.get(d);if(v==null)v=last;last=v;return v});return{...x,e}})}}
@@ -592,10 +611,10 @@ async function prepScan(){const sig=$('sig').value.trim().toUpperCase(),trd=$('t
 const init=Math.min(100,Math.max(0,+$('init').value||0))/100,delay=Math.max(1,Math.floor(+$('delay').value||0)),cashRate=(+$('cash').value||0)/100,taxRate=(+$('tax').value||0)/100,fee=(+$('fee').value||0)/100;
 let maxN=Math.max(0,...activeRules().map(r=>r.n));if($('en3').checked){btm();maxN=Math.max(maxN,150)}
 const ext=new Date(s);ext.setDate(ext.getDate()-Math.ceil(maxN*1.5)-14);const xs=ext.toISOString().slice(0,10);
-const sigM=new Map(await load(sig,xs,e)),trdRows=await load(trd,s,e),trdM=new Map(trdRows),full=[...sigM.keys()].sort(),s2=readyStart(full,maxN,s),dates0=full.filter(d=>d>=(s2||s)&&trdM.has(d)),fidx=new Map(full.map((d,i)=>[d,i])),fpx=full.map(d=>sigM.get(d)),pos=dates0.map(d=>fidx.get(d)),px0=dates0.map(d=>trdM.get(d)),d0i=Uint32Array.from(dates0,s2i);
-const evs=await buildEvs(full,fpx,pos,xs,e),ox0=openArr(evs,trdRows,dates0);
-return{one(c){const n0=dates0.length,py=new Array(n0);let j=0,last=NaN,fi=-1;for(let i=0;i<n0;i++){const di=d0i[i];while(j<c.d.length&&c.d[j]<=di){last=c.p[j];j++}py[i]=last;if(fi<0&&Number.isFinite(last))fi=i} // 상장 전은 NaN → 그 구간은 현금
-if(fi<0)return{error:'백테스트 기간에 데이터가 없습니다'};const dates=dates0,px=px0,sim=simulateTargets(dates,px,py,evs,{delay,init,cashRate,tax:taxRate,fee,ox:ox0});
+const sigM=new Map(await load(sig,xs,e)),trdRows=await load(trd,s,e,needOpenNow()),trdM=new Map(trdRows),full=[...sigM.keys()].sort(),s2=readyStart(full,maxN,s),dates0=full.filter(d=>d>=(s2||s)&&trdM.has(d)),fidx=new Map(full.map((d,i)=>[d,i])),fpx=full.map(d=>sigM.get(d)),pos=dates0.map(d=>fidx.get(d)),px0=dates0.map(d=>trdM.get(d)),d0i=Uint32Array.from(dates0,s2i);
+const evs=await buildEvs(full,fpx,pos,xs,e),ox0=openArr(evs,trdRows,dates0,trd);
+return{one(c){const n0=dates0.length,py=new Array(n0),oy=ox0?new Array(n0).fill(NaN):null;if(oy&&!(c.o&&c.o.some(v=>v>0)))return{error:'시가 데이터가 없습니다'};let j=0,last=NaN,fi=-1;for(let i=0;i<n0;i++){const di=d0i[i];while(j<c.d.length&&c.d[j]<=di){last=c.p[j];j++}py[i]=last;if(oy&&j>0&&c.d[j-1]===di&&c.o[j-1]>0)oy[i]=c.o[j-1];if(fi<0&&Number.isFinite(last))fi=i} // 상장 전은 NaN → 그 구간은 현금
+if(fi<0)return{error:'백테스트 기간에 데이터가 없습니다'};const dates=dates0,px=px0,sim=simulateTargets(dates,px,py,evs,{delay,init,cashRate,tax:taxRate,fee,ox:ox0,oy});
 return{st:statsLite(sim.eqP,yearsOf(dates)),pnl:sim.pnl,paid:sim.paid,trades:sim.trades,from:dates[0],etfFrom:dates0[fi],to:dates.at(-1),n:n0}}}}
 let altCancel=false;
 async function altScan(){const el={set textContent(v){$('alterr').textContent=v;$('recmsg').textContent=v},get textContent(){return $('alterr').textContent}};el.textContent='';altCancel=false;FC.hit=FC.inc=FC.full=0;$('altgo').disabled=true;$('recbtn').disabled=true;$('altx').style.display='';try{
@@ -604,12 +623,12 @@ const trdSym=$('trd').value.trim().toUpperCase();
 let cands=typed?[...new Set(typed.split(/[\s,]+/).map(x=>x.trim().toUpperCase()).filter(Boolean))]:(await getUniverse());
 const pins=[...new Set($('altpin').value.split(/[\s,]+/).map(x=>x.trim().toUpperCase()).filter(x=>x&&SYM_OK.test(x)&&x!==trdSym&&x!==ref))];
 cands=[...new Set([...cands,...pins])].filter(x=>SYM_OK.test(x)&&x!==trdSym&&x!==ref);
-const e=$('e').value,sd=$('s').value,info={},t0=performance.now();let idx=0,done=0;
+const e=$('e').value,sd=$('s').value,info={},needO=needOpenNow(),t0=performance.now();let idx=0,done=0;
 el.textContent='기준 백테스트 계산 중…';const base0=await run({silent:true,alt:''});if(base0.error)throw Error(base0.error);const sdEff=base0.from>sd?base0.from:sd; // 이평 워밍업으로 조정된 실제 시작일 기준으로 후보 데이터 유무를 판단
 $('altp').style.display='';$('altp').max=cands.length;$('altp').value=0;el.textContent=`후보 풀 ${cands.length}개 시세 받는 중…`;
 const eta=(d,tot,t)=>{const el2=(performance.now()-t)/1000,r=d/Math.max(el2,.001);return `경과 ${fmtT(el2)} · 남은 약 ${fmtT((tot-d)/r)}`};
 // 6개씩 동시에 받아 압축 저장 (메모리 절약)
-const worker=async()=>{while(idx<cands.length&&!altCancel){const c=cands[idx++];try{const cp=await fetchCompact(c,sd,e);if(cp.d.length>20){info[c]={first:i2s(cp.d[0]),last:i2s(cp.d[cp.d.length-1])};liteCover.set(c,{rf:sd,rt:capE(e),d:cp.d,p:cp.p})}else info[c]=null}catch(x){info[c]=null}$('altp').value=++done;if(done%10==0)el.textContent=`시세 받는 중… ${done}/${cands.length} · ${eta(done,cands.length,t0)}`}};
+const worker=async()=>{while(idx<cands.length&&!altCancel){const c=cands[idx++];try{const cp=await fetchCompact(c,sd,e,needO);if(cp.d.length>20){info[c]={first:i2s(cp.d[0]),last:i2s(cp.d[cp.d.length-1])};liteCover.set(c,{rf:sd,rt:info[c].last,cu:capE(e),ct:Date.now(),d:cp.d,p:cp.p,o:cp.o})}else info[c]=null}catch(x){info[c]=null}$('altp').value=++done;if(done%10==0)el.textContent=`시세 받는 중… ${done}/${cands.length} · ${eta(done,cands.length,t0)}`}};
 await Promise.all(Array.from({length:12},worker));
 if(altCancel)throw Error('중단했습니다');
 const ok=cands.filter(c=>info[c]),bad=cands.filter(c=>!info[c]).map(c=>c+'(데이터 없음)');
@@ -657,7 +676,7 @@ const metaSave=()=>{if(metaTm)return;metaTm=setTimeout(()=>{metaTm=null;if(idbMe
 const idbPut=async(k,v)=>{await idbRaw(k,v);if(k!=='__meta'&&k!=='__altlast'&&v&&v.t){const m=await metaLoad();m[k]=v.t;metaSave()}};
 const idbClear=async()=>{idbMeta={};const db=await idb();if(!db)return;try{db.transaction('px','readwrite').objectStore('px').clear()}catch(x){}};
 const idbClean=async()=>{const db=await idb();if(!db)return;try{const m=await metaLoad(),old=Object.keys(m).filter(k=>Date.now()-m[k]>180*864e5);if(!old.length)return;const st=db.transaction('px','readwrite').objectStore('px');old.forEach(k=>{st.delete(k);delete m[k]});metaSave()}catch(x){}};
-function sliceCompact(c,s,e){const a=s2i(s),b=s2i(e);let i0=0,i1=c.d.length;while(i0<i1&&c.d[i0]<a)i0++;while(i1>i0&&c.d[i1-1]>b)i1--;return{d:c.d.subarray(i0,i1),p:c.p.subarray(i0,i1)}}
+function sliceCompact(c,s,e){const a=s2i(s),b=s2i(e);let i0=0,i1=c.d.length;while(i0<i1&&c.d[i0]<a)i0++;while(i1>i0&&c.d[i1-1]>b)i1--;return{d:c.d.subarray(i0,i1),p:c.p.subarray(i0,i1),o:c.o?c.o.subarray(i0,i1):null}}
 // ---- 시세 증분 캐시 ----
 // 종목별 시세를 IndexedDB에 계속 보관하고, 다시 받을 때는 "새로 생긴 구간(마지막 날짜 이후, 더 이른 시작일이 필요하면 앞 구간)"만 받아 이어 붙임.
 // 배당 반영 수정종가는 배당이 생기면 과거 값이 비율로 바뀌므로, 겹치는 날짜의 비율로 기존 값을 보정해 이어 붙임(비율이 비정상이면 전체 재다운로드).
@@ -666,18 +685,20 @@ const shiftDay=(t,k)=>{const d=new Date(t+'T00:00:00Z');d.setUTCDate(d.getUTCDat
 async function fetchRaw(sym,s,e){for(let t=0;t<4;t++){let r,j;try{r=await fetch(`/api/prices?symbol=${encodeURIComponent(sym)}&start=${s}&end=${e}`);j=await r.json()}catch(x){await sleepMs(600*2**t);continue}
 if(j&&j.error){if(/429|Too Many|rate|timed out|timeout|503|502/i.test(String(j.error))&&t<3){await sleepMs(900*2**t);continue}throw Error(j.error)}
 const pt=r.headers.get('X-Price-Type')||'';if(pt)pxKind[sym]=pt;const lc=lastClosed();return{cp:compactRows(j.filter(x=>x[0]<=lc)),pt}}throw Error('요청 실패')}
-function mergeCompact(oc,nc){if(!nc.d.length)return oc;const om=new Map();for(let i=0;i<oc.d.length;i++)om.set(oc.d[i],oc.p[i]);let f=null;for(let i=0;i<nc.d.length;i++){const o=om.get(nc.d[i]);if(o>0&&nc.p[i]>0){f=nc.p[i]/o;break}}
-if(f==null||!(f>0.2&&f<5))return null;const mp=new Map();for(let i=0;i<oc.d.length;i++)mp.set(oc.d[i],oc.p[i]*f);for(let i=0;i<nc.d.length;i++)mp.set(nc.d[i],nc.p[i]);
-const ds=[...mp.keys()].sort((a,b)=>a-b),d=Uint32Array.from(ds),p=Float64Array.from(ds,k=>mp.get(k));return{d,p}}
-async function fetchCompact(sym,s,e){const upto=capE(e);
-const hit=pxRead(sym);if(hit&&hit.rf<=s&&hit.rt>=upto){FC.hit++;return compactRows(hit.rows.filter(r=>r[0]>=s&&r[0]<=e))}
+// 시가도 같은 비율로 보정. 한쪽에만 시가가 있으면 null(전체 재다운로드), 둘 다 없으면 종가만 병합
+function mergeCompact(oc,nc){if(!nc.d.length)return oc;if(!oc.o!==!nc.o)return null;const om=new Map();for(let i=0;i<oc.d.length;i++)om.set(oc.d[i],oc.p[i]);let f=null;for(let i=0;i<nc.d.length;i++){const o=om.get(nc.d[i]);if(o>0&&nc.p[i]>0){f=nc.p[i]/o;break}}
+if(f==null||!(f>0.2&&f<5))return null;const mp=new Map(),mo=new Map();for(let i=0;i<oc.d.length;i++){mp.set(oc.d[i],oc.p[i]*f);if(oc.o)mo.set(oc.d[i],oc.o[i]*f)}for(let i=0;i<nc.d.length;i++){mp.set(nc.d[i],nc.p[i]);if(nc.o)mo.set(nc.d[i],nc.o[i])}
+const ds=[...mp.keys()].sort((a,b)=>a-b),d=Uint32Array.from(ds),p=Float64Array.from(ds,k=>mp.get(k));return{d,p,o:oc.o?Float64Array.from(ds,k=>mo.get(k)):null}}
+// 저장 항목 v4: {rf 요청 시작일, rt 실제 마지막 봉, cu 요청 상한, t 조회 시각, d, p, o 시가}. v3 은 시가가 없고 rt 가 틀릴 수 있어 실제 마지막 봉으로 바로잡아 재사용(시가가 필요하면 다시 받음)
+async function fetchCompact(sym,s,e,needOpen){const upto=capE(e),lastOf=c=>c.d.length?i2s(c.d[c.d.length-1]):'';
+const hit=pxRead(sym);if(hit&&hit.rf<=s&&pxFresh(hit.rt,hit.cu,hit.ct,upto)){FC.hit++;return compactRows(hit.rows.filter(r=>r[0]>=s&&r[0]<=upto))}
 const ic=await idbGet(sym);
-if(ic&&ic.v===3&&ic.d&&ic.rf&&ic.rt){let c={d:ic.d,p:ic.p},rf=ic.rf,rt=ic.rt,pt=ic.pt,t=ic.t,changed=false,ok=true;
- if(s<rf){try{const r=await fetchRaw(sym,s,shiftDay(rf,10)),m=mergeCompact(c,r.cp);if(m){c=m;rf=s;pt=r.pt||pt;changed=true}else ok=false}catch(x){ok=false}}
- if(ok&&rt<upto&&Date.now()-t>12*36e5){try{const r=await fetchRaw(sym,shiftDay(rt,-10),e),m=mergeCompact(c,r.cp);if(m){c=m;rt=upto;pt=r.pt||pt;t=Date.now();changed=true}else ok=false}catch(x){/* 네트워크 오류면 보관된 값 그대로 사용 */}}
- if(ok){if(c.d.length)FIRSTD[sym]=c.d[0];if(pt)pxKind[sym]=pt;if(changed){FC.inc++;idbPut(sym,{v:3,t:t,rf,rt,pt,d:c.d,p:c.p})}else FC.hit++;return sliceCompact({d:c.d,p:c.p},s,e)}}
+if(ic&&(ic.v===4||ic.v===3)&&ic.d&&ic.d.length&&ic.rf&&(ic.o||!needOpen)){let c={d:ic.d,p:ic.p,o:ic.o||null},rf=ic.rf,rt=lastOf(c),cu=ic.v===4?ic.cu||'':'',pt=ic.pt,t=ic.t,changed=ic.v!==4,net=false,ok=true;const fit=n=>c.o?n:{d:n.d,p:n.p,o:null};
+ if(s<rf){try{const r=await fetchRaw(sym,s,shiftDay(rf,10)),m=mergeCompact(c,fit(r.cp));if(m){c=m;rf=s;pt=r.pt||pt;changed=net=true}else ok=false}catch(x){ok=false}}
+ if(ok&&!pxFresh(rt,cu,t,upto)){try{const r=await fetchRaw(sym,shiftDay(rt,-10),e),m=mergeCompact(c,fit(r.cp));if(m){c=m;rt=lastOf(c);cu=upto;pt=r.pt||pt;t=Date.now();changed=net=true}else ok=false}catch(x){/* 네트워크 오류면 보관된 값 그대로 사용 */}}
+ if(ok){FIRSTD[sym]=c.d[0];if(pt)pxKind[sym]=pt;if(changed)idbPut(sym,{v:4,t,rf,rt,cu,pt,d:c.d,p:c.p,o:c.o});if(net)FC.inc++;else FC.hit++;return sliceCompact(c,s,e)}}
 const S0=s<'2000-01-01'?s:'2000-01-01'; // 처음 받을 때는 2000년(또는 상장일)부터 전부 받아 저장 → 이후 시작일을 바꿔도 다시 받지 않음(더 이른 시작일은 앞 구간만 추가). 메모리 보호를 위해 2000년 이전은 필요할 때만
-const r=await fetchRaw(sym,S0,e);FC.full++;if(r.cp.d.length)FIRSTD[sym]=r.cp.d[0];idbPut(sym,{v:3,t:Date.now(),rf:S0,rt:upto,pt:r.pt,d:r.cp.d,p:r.cp.p});return sliceCompact(r.cp,s,e)}
+const r=await fetchRaw(sym,S0,e);FC.full++;if(r.cp.d.length){FIRSTD[sym]=r.cp.d[0];idbPut(sym,{v:4,t:Date.now(),rf:S0,rt:lastOf(r.cp),cu:upto,pt:r.pt,d:r.cp.d,p:r.cp.p,o:r.cp.o})}return sliceCompact(r.cp,s,e)}
 $('altgo').onclick=altScan;$('altsort').addEventListener('change',renderAlt);
 $('sw').onclick=sweep;
 ['sig','trd','cmp','alt','s','e'].forEach(i=>$(i).addEventListener('change',()=>{clearTimeout(availTimer);availTimer=setTimeout(updAvail,300)}));updAvail();$('mddgo').onclick=refilter;$('mddlim').addEventListener('keydown',e=>{if(e.key=='Enter')refilter()});$('sk').addEventListener('change',()=>{if(swAW)refilter()});
@@ -685,9 +706,10 @@ $('sw').onclick=sweep;
 $('en3').addEventListener('change',()=>{estSweep();save()});
 $('r10').onclick=()=>{RULES.forEach(r=>{r.us='0,50,100';r.ds='0,50,100'});renderSwRules();estSweep();save()};$('r0').onclick=()=>{RULES.forEach(r=>{r.us='';r.ds=''});renderSwRules();estSweep();save()};
 ['bm3','bv3','bt3','db3'].forEach(i=>$(i).addEventListener('input',estSweep));estSweep();
-try{const r=JSON.parse(localStorage.getItem('mabt_sweep_v1')||'null');if(r&&r.rows&&r.rows.length&&r.rows[0].ca!==undefined&&r.rows[0].so===undefined&&r.rows[0].cagr===undefined&&Array.isArray(r.rows[0].rules)&&r.meta&&r.meta.rk&&r.meta.agg){swMeta=null;showSweep(r.rows,r.meta);$('swfilt').style.display='';$('swinfo').textContent='이전 스윕 결과 (저장됨) · MDD 제한을 바꾸려면 스윕을 다시 실행하세요'}}catch(x){}
+// 방어 ETF 시가 체결 계산이 바뀌었으므로(ev:2) 그 전에 저장한 방어 ETF 결과는 복원하지 않음
+try{const r=JSON.parse(localStorage.getItem('mabt_sweep_v1')||'null');if(r&&r.rows&&r.rows.length&&r.rows[0].ca!==undefined&&r.rows[0].so===undefined&&r.rows[0].cagr===undefined&&Array.isArray(r.rows[0].rules)&&r.meta&&r.meta.rk&&r.meta.agg&&(r.meta.ev===2||!r.meta.alt)){swMeta=null;showSweep(r.rows,r.meta);$('swfilt').style.display='';$('swinfo').textContent='이전 스윕 결과 (저장됨) · MDD 제한을 바꾸려면 스윕을 다시 실행하세요'}}catch(x){}
 // 마지막 방어 ETF 찾기 결과 저장/복원 (화면 크기 변경·앱 재시작 후에도 유지, 설정이 같을 때만 복원, 30일)
-const altFp=()=>{const o={};IDS.forEach(i=>{if(!['alt','altsort','altk2'].includes(i))o[i]=$(i).value});o.nohold=$('nohold').checked;o.en3=$('en3').checked;o.rules=RULES.map(r=>[r.on,r.n,r.up,r.dn,r.du,r.dd,r.fu,r.fd]);o.fb3=$('fb3').value;return JSON.stringify(o)};
+const altFp=()=>{const o={ev:2};IDS.forEach(i=>{if(!['alt','altsort','altk2'].includes(i))o[i]=$(i).value});o.nohold=$('nohold').checked;o.en3=$('en3').checked;o.rules=RULES.map(r=>[r.on,r.n,r.up,r.dn,r.du,r.dd,r.fu,r.fd]);o.fb3=$('fb3').value;return JSON.stringify(o)};
 function saveAlt(){try{const d=window._altData;if(!d)return;const rows=d.rows.map(r=>{if(r.base)return{base:true,sym:r.sym,name:r.name};const o={...r};delete o.e;delete o.dates;delete o.bhAlt;return o});idbPut('__altlast',{t:Date.now()+30*864e5,fp:altFp(),sort:$('altsort').value,data:{...d,rows}})}catch(x){}}
 async function restoreAlt(){try{const s=await idbGet('__altlast');if(!s||s.fp!==altFp())return;await run();if(!window._last)return;const base=await run({silent:true,alt:''});if(base.error)return;const d=s.data;d.rows=d.rows.map(r=>r.base?{sym:r.sym,name:r.name,base:true,...base}:r);window._altData=d;window._altRows=d.rows.filter(r=>!r.base).map(r=>({sym:r.sym,corr:r.corr,from:r.from,mdd:r.st.mdd,ca:r.st.ca}));if(s.sort)$('altsort').value=s.sort;if(!$('altsort').value)$('altsort').value='tot';renderAlt();$('recmsg').textContent='이전 방어 ETF 찾기 결과를 복원했습니다'}catch(x){}}
 setTimeout(restoreAlt,0);
@@ -709,19 +731,25 @@ $('goSw').onclick=()=>{showTab('sw');$('tabs').scrollIntoView()};$('goDef').oncl
 try{if(localStorage.getItem('mabt_cfg')==='0')$('cfgBox').open=false}catch(x){}$('cfgBox').addEventListener('toggle',()=>{try{localStorage.setItem('mabt_cfg',$('cfgBox').open?'1':'0')}catch(x){}});
 setTimeout(()=>{try{syncCtx()}catch(x){}},0);
 // ---- 매일 종가 신호 알림 (안드로이드 앱의 AndroidApp 브리지 사용) ----
-function alCfg(){const tp=v=>{const x=pctOrNull(v);return x==null?-1:Math.round(x)};return{on:$('alOn').checked,always:$('alAll').checked,sig:$('sig').value.trim().toUpperCase(),trd:$('trd').value.trim().toUpperCase(),alt:($('alt').value||'').split(',')[0].trim().toUpperCase().replace(/[^A-Z0-9.^=\-]/g,''),delay:Math.max(1,Math.floor(+$('delay').value||1)),rules:[...RULES.filter(r=>r.on&&+r.n>=2).map(r=>({n:Math.floor(+r.n),up:tp(r.up),dn:tp(r.dn),du:dlOrNull(r.du)||0,dd:dlOrNull(r.dd)||0,fu:r.fu==='o'?'o':'c',fd:r.fd==='o'?'o':'c'})),...($('en3').checked?[{n:150,bottom:true,t:tp($('bt3').value)<0?100:tp($('bt3').value),du:rdl('db3')||0,fu:$('fb3').value==='o'?'o':'c',bm:(+$('bm3').value||0)/100,bg:(+$('bv3').value||0)/100}]:[])]}}
+// 설정 형식 v:2 — 목표 비율은 소수 그대로, 규칙 번호 k 포함, rules 는 엔진 우선순위 오름차순(바닥 → 기간 짧은 순 → 번호 순)
+function alCfg(){const tp=v=>{const x=pctOrNull(v);return x==null?-1:x},trd=$('trd').value.trim().toUpperCase(),alt=[...new Set(($('alt').value||'').split(',').map(x=>x.trim().toUpperCase().replace(/[^A-Z0-9.^=\-]/g,'')).filter(x=>x&&x!==trd))].join('+');
+const rules=RULES.map((r,i)=>({r,k:i+1,n:+r.n})).filter(x=>x.r.on&&Number.isInteger(x.n)&&x.n>=2).sort((a,b)=>a.n-b.n||a.k-b.k).map(({r,k,n})=>({k,n,up:tp(r.up),dn:tp(r.dn),du:dlOrNull(r.du)||0,dd:dlOrNull(r.dd)||0,fu:r.fu==='o'?'o':'c',fd:r.fd==='o'?'o':'c'}));
+if($('en3').checked){let b=null;try{b=btm()}catch(x){}const t=tp($('bt3').value);if(b)rules.unshift({k:0,n:150,bottom:true,t:t<0?100:t,du:rdl('db3')||0,fu:$('fb3').value==='o'?'o':'c',bm:b.m,bg:b.g})}
+return{v:2,on:$('alOn').checked,always:$('alAll').checked,sig:$('sig').value.trim().toUpperCase(),trd,alt,delay:Math.max(1,Math.floor(+$('delay').value||1)),rules}}
+// 백테스트와 같은 검사. 잘못된 값이 있으면 오류 문구를 돌려준다(없으면 '')
+function alErr(c){if(!SYM_OK.test(c.sig)||!SYM_OK.test(c.trd))return'종목 코드를 확인하세요';try{activeRules();if($('en3').checked){btm();pctChk($('bt3').value,'바닥 신호')}}catch(x){return x.message}return''}
 function alPush(){const st=$('alSt');if(!st)return;if(typeof AndroidApp==='undefined'||!AndroidApp.setAlert){st.textContent='· 앱(APK)에서만 동작';return}
 try{localStorage.setItem('mabt_alert',JSON.stringify({on:$('alOn').checked,all:$('alAll').checked}))}catch(x){}
-const c=alCfg();if(c.on){if(!SYM_OK.test(c.sig)||!SYM_OK.test(c.trd)||c.rules.some(r=>r.n<2)){st.textContent='· 종목 코드·이평 일수를 확인하세요';return}}
+const c=alCfg(),er=c.on?alErr(c):'';if(er){st.textContent='· 알림 설정을 저장하지 않았습니다: '+er;return}
 st.textContent='· '+AndroidApp.setAlert(JSON.stringify(c))}
 try{const a=JSON.parse(localStorage.getItem('mabt_alert')||'null');if(a){$('alOn').checked=!!a.on;$('alAll').checked=!!a.all}}catch(x){}
 $('alOn').onchange=$('alAll').onchange=()=>{alPush()};
-$('alTest').onclick=()=>{if(typeof AndroidApp==='undefined'||!AndroidApp.testAlert){$('alSt').textContent='· 앱(APK)에서만 동작';return}const c=alCfg(),on=c.on;c.on=on;AndroidApp.setAlert(JSON.stringify(c));AndroidApp.testAlert();$('alSt').textContent='· 테스트 알림을 요청했습니다 (몇 초 걸림)'};
+$('alTest').onclick=()=>{if(typeof AndroidApp==='undefined'||!AndroidApp.testAlert){$('alSt').textContent='· 앱(APK)에서만 동작';return}const c=alCfg(),er=alErr(c);if(er){$('alSt').textContent='· '+er;return}AndroidApp.setAlert(JSON.stringify(c));AndroidApp.testAlert();$('alSt').textContent='· 테스트 알림을 요청했습니다 (몇 초 걸림)'};
 $('appUp').onclick=()=>{if(typeof AndroidApp==='undefined'||!AndroidApp.checkUpdate){$('pxinfo').textContent='앱(APK)에서만 동작';return}AndroidApp.checkUpdate()};
 try{if(typeof AndroidApp!=='undefined'&&AndroidApp.appVersion)$('appVer').textContent=AndroidApp.appVersion()}catch(x){}
 alPush();
 // 미국장 거래일 마감마다 한 번: 앱(페이지)을 열면 종료일=오늘로 백테스트를 자동 실행(장중에는 전날 종가까지)
 (async()=>{const K='mabt_auto_day',day=lastClosed();try{if(localStorage.getItem(K)===day)return}catch(x){}
-try{delete VIEW.cv;await run();if(!$('err').textContent)try{localStorage.setItem(K,day)}catch(x){}}catch(x){}})();
+try{delete VIEW.cv;await run();const ds=window._last&&window._last[1];if(!$('err').textContent&&ds&&ds.at(-1)>=day)try{localStorage.setItem(K,day)}catch(x){}}catch(x){}})();
 $('run').onclick=()=>{delete VIEW.cv;return run()};$('log').onchange=()=>{window._last&&draw(...window._last);const c=window._altChart;if(c&&$('altcv').style.display!='none')lineChart('altcv',c.out,c.dates)};addEventListener('resize',()=>window._last&&draw(...window._last));
 </script></body></html>

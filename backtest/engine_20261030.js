@@ -18,6 +18,7 @@ function makeTaxer(dates, rate) {
       if (yr === null) yr = y; else if (y !== yr) { const am = Math.max(0, net) * rate; by[yr] = am; liab.push({ due: (+yr + 1) + '-05-01', amt: am }); net = 0; yr = y; }
       let due = 0; while (liab.length && liab[0].due <= dates[i]) due += liab.shift().amt; return due; },
     rec(g) { net += g; },
+    defer(dueDate, amt) { if (amt > 0) liab.unshift({ due: dueDate, amt }); },
     pending() { let t = 0; for (const l of liab) t += l.amt; return t; },
     liq(unreal) { lu = unreal; return rate * Math.max(0, net + unreal); }
   };
@@ -34,6 +35,8 @@ function makeTaxer(dates, rate) {
 function simulateTargets(dates, px, py, evs, o) {
   const ys0 = py ? (Array.isArray(py[0]) ? py : [py]) : [], K = ys0.length;
   const av = ys0.map(a => a.map(v => Number.isFinite(v) && v > 0)), ys = ys0.map(a => a.map(v => Number.isFinite(v) && v > 0 ? v : 0));
+  const oy0 = K && o.oy ? (Array.isArray(o.oy[0]) ? o.oy : [o.oy]) : [];
+  const oys = oy0.length === K ? oy0.map(a => a.map(v => Number.isFinite(v) && v > 0 ? v : NaN)) : [];
   const avail = i => { const r = []; for (let k = 0; k < K; k++) if (av[k][i]) r.push(k); return r; };
   const n = px.length, ig = o.ig || interestFactors(dates, o.cashRate), fee = o.fee || 0, tax = o.tax || 0, dflt = Math.max(1, o.delay | 0);
   const tx = makeTaxer(dates, tax);
@@ -58,39 +61,52 @@ function simulateTargets(dates, px, py, evs, o) {
             list.push({ i, si: i, side: 'S', asset: 'X', rule: '세금 납부용 매도', price: px[i], qty: q, amt, gain: amt - cost, tax: 0, cash, sh }) }
           for (let k = 0; k < K; k++) if (shy[k] > 0) { const q = shy[k] * f, amt = q * ys[k][i] * (1 - fee), cost = basy[k] * f; tx.rec(amt - cost); basy[k] -= cost; shy[k] -= q; sY[k] += amt; tk += amt; fees += fee < 1 ? amt / (1 - fee) * fee : 0; trades++;
             list.push({ i, si: i, side: 'S', asset: 'Y', yi: k, rule: '세금 납부용 매도', price: ys[k][i], qty: q, amt, gain: amt - cost, tax: 0, cash, sh: shy[k] }) } } }
-      paid += tk; list.push({ i, si: i, side: 'T', rule: '세금 정산(전년도 순이익, 납부)', price: px[i], qty: 0, amt: tk, tax: tk, cash, sh }); }
+      paid += tk;
+      const unpaid = due - tk;
+      if (unpaid > 1e-12) tx.defer(dates[i], unpaid);
+      if (tk > 0) list.push({ i, si: i, side: 'T', rule: '세금 정산(전년도 순이익, 납부)', price: px[i], qty: 0, amt: tk, tax: tk, cash, sh }); }
     // 신호: 켜진 이벤트 중 마지막(우선순위 가장 높은) 것이 대기 주문이 됨. 새 신호는 이전 대기 주문을 대체한다.
     for (const ev of evs) if (ev.f[i]) { const d = ev.d != null ? Math.max(1, ev.d | 0) : dflt; if (pend && pend.s) pend.s.st = 'c'; const sg = sgs ? { si: i, day: i + d, d, t: ev.t, label: ev.label, rk: ev.rk, dir: ev.dir, fill: ev.fill, st: 'p' } : null; if (sg) sgs.push(sg); pend = { day: i + d, t: ev.t, label: ev.label, si: i, rk: ev.rk, dir: ev.dir, fill: ev.fill, s: sg }; } // day >= n 이면 끝까지 체결되지 않는 대기 주문
     if (pend && pend.day === i) {
       const od = pend; pend = null;
-      // 체결 가격: 이벤트마다 종가(기본) 또는 시가(o.ox, 매매 종목에만 적용. 방어 ETF 매매는 같은 날 종가). 하루 평가는 항상 종가.
-      const pe = od.fill === 'o' && o.ox && o.ox[i] > 0 ? o.ox[i] : px[i];
-      const vx0 = sh * pe; let vy0 = 0; for (let k = 0; k < K; k++) vy0 += shy[k] * ys[k][i];
-      const total = cash + vx0 + vy0, want = od.t * total, eps = 1e-9 * Math.max(total, 1);
+      // 체결 가격: 이벤트마다 종가(기본) 또는 시가(o.ox, o.oy). 체결 참여 종목 중 하나라도 시가가 없으면 주문 전체를 종가로 체결. 하루 평가는 항상 종가.
+      let useOpen = od.fill === 'o' && !!(o.ox && Number.isFinite(o.ox[i]) && o.ox[i] > 0);
+      const hasOy = k => av[k][i] && !!(oys[k] && Number.isFinite(oys[k][i]) && oys[k][i] > 0);
+      if (useOpen && K) { for (let k = 0; k < K; k++) if (shy[k] > 0 && !hasOy(k)) { useOpen = false; break; } }
+      let pe = useOpen ? o.ox[i] : px[i], pye = k => useOpen ? oys[k][i] : ys[k][i];
+      let vx0 = sh * pe, vy0 = 0; for (let k = 0; k < K; k++) if (shy[k] > 0) vy0 += shy[k] * pye(k);
+      let total = cash + vx0 + vy0, want = od.t * total, eps = 1e-9 * Math.max(total, 1);
+      const AI = avail(i);
+      if (useOpen && K && vx0 > want + eps && AI.some(k => !hasOy(k))) {
+        useOpen = false; pe = px[i]; pye = k => ys[k][i];
+        vx0 = sh * pe; vy0 = 0; for (let k = 0; k < K; k++) if (shy[k] > 0) vy0 += shy[k] * pye(k);
+        total = cash + vx0 + vy0; want = od.t * total; eps = 1e-9 * Math.max(total, 1);
+      }
+      const fl = useOpen ? 'o' : 'c';
       if (od.s) { od.s.st = 'x'; od.s.px = pe; od.s.w0 = total > 0 ? vx0 / total : 0; od.s.did = ''; }
       if (vx0 > want + eps) { // 주식 비중 줄이기: 매도 → 방어자산 또는 현금
         const f = (vx0 - want) / vx0, q = sh * f, amt = q * pe * (1 - fee), cost = basis * f;
         tx.rec(amt - cost); basis -= cost; sh -= q; sX += amt; fees += fee < 1 ? amt / (1 - fee) * fee : 0; trades++;
-        list.push({ i, si: od.si, side: 'S', asset: 'X', rule: od.label, rk: od.rk, dir: od.dir, tgt: od.t, price: pe, qty: q, amt, gain: amt - cost, tax: 0, cash, sh }); if (od.s) od.s.did = 'S';
-        const AI = avail(i);
+        list.push({ i, si: od.si, side: 'S', asset: 'X', rule: od.label, rk: od.rk, dir: od.dir, tgt: od.t, fill: fl, price: pe, qty: q, amt, gain: amt - cost, tax: 0, cash, sh }); if (od.s) od.s.did = 'S';
         if (!AI.length) cash += amt; // 방어 ETF 시세가 아직 없으면 현금으로 보유
-        for (const k of AI) { const a = amt / AI.length, qy = a * (1 - fee) / ys[k][i]; shy[k] += qy; basy[k] += a; bY[k] += a; fees += a * fee; trades++;
-          list.push({ i, si: od.si, side: 'B', asset: 'Y', yi: k, rule: od.label + ' 대금', price: ys[k][i], qty: qy, amt: a, tax: 0, cash, sh: shy[k] }); }
+        for (const k of AI) { const a = amt / AI.length, pY = pye(k), qy = a * (1 - fee) / pY; shy[k] += qy; basy[k] += a; bY[k] += a; fees += a * fee; trades++;
+          list.push({ i, si: od.si, side: 'B', asset: 'Y', yi: k, rule: od.label + ' 대금', fill: fl, price: pY, qty: qy, amt: a, tax: 0, cash, sh: shy[k] }); }
       } else if (want > vx0 + eps) { // 주식 비중 늘리기: 현금 → 방어자산 순으로 자금을 만들어 매수
         const need = (want - vx0) / (1 - fee); let net = Math.min(cash, need); cash -= net; const rem = need - net;
-        if (rem > 1e-12 && K) { let Vy = 0; for (let k = 0; k < K; k++) Vy += shy[k] * ys[k][i] * (1 - fee);
+        if (rem > 1e-12 && K) { let Vy = 0; for (let k = 0; k < K; k++) if (shy[k] > 0) Vy += shy[k] * pye(k) * (1 - fee);
           if (Vy > 0) { const f = Math.min(1, rem / Vy);
-            for (let k = 0; k < K; k++) { if (!(shy[k] > 0)) continue; const qy = shy[k] * f, amtY = qy * ys[k][i] * (1 - fee), costY = basy[k] * f;
+            for (let k = 0; k < K; k++) { if (!(shy[k] > 0)) continue; const qy = shy[k] * f, pY = pye(k), amtY = qy * pY * (1 - fee), costY = basy[k] * f;
               tx.rec(amtY - costY); basy[k] -= costY; shy[k] -= qy; sY[k] += amtY; fees += fee < 1 ? amtY / (1 - fee) * fee : 0; trades++; net += amtY;
-              list.push({ i, si: od.si, side: 'S', asset: 'Y', yi: k, rule: od.label + ' 자금', price: ys[k][i], qty: qy, amt: amtY, gain: amtY - costY, tax: 0, cash, sh: shy[k] }); } } }
+              list.push({ i, si: od.si, side: 'S', asset: 'Y', yi: k, rule: od.label + ' 자금', fill: fl, price: pY, qty: qy, amt: amtY, gain: amtY - costY, tax: 0, cash, sh: shy[k] }); } } }
         if (net > 0) { const q = net * (1 - fee) / pe; sh += q; basis += net; bX += net; fees += net * fee; trades++;
-          list.push({ i, si: od.si, side: 'B', asset: 'X', rule: od.label, rk: od.rk, dir: od.dir, tgt: od.t, price: pe, qty: q, amt: net, tax: 0, cash, sh }); if (od.s) od.s.did = 'B'; }
+          list.push({ i, si: od.si, side: 'B', asset: 'X', rule: od.label, rk: od.rk, dir: od.dir, tgt: od.t, fill: fl, price: pe, qty: q, amt: net, tax: 0, cash, sh }); if (od.s) od.s.did = 'B'; }
       }
     }
     const vx = sh * px[i]; let vy = 0, ut = 0; for (let k = 0; k < K; k++) { const v = shy[k] * ys[k][i]; vy += v; ut += v - basy[k]; }
     const v = cash + vx + vy; pd.push(paid); eq.push(v); eqL.push(v - tx.pending() - tx.liq(vx - basis + ut)); w.push(v ? vx / v : 0);
   }
-  return { eq, eqL, eqP: eqPay(eq, eqL), pd, taxY: tx.yearTax(), paid, trades, w, list, sigs: sgs, pnl: { x: sX - bX + sh * px[n - 1], y: shy.map((q, k) => sY[k] - bY[k] + q * ys[k][n - 1]), int: intr, tax: paid, fee: fees, unreal: eq[n - 1] - eqL[n - 1] } };
+  const unpaid = tx.pending();
+  return { eq, eqL, eqP: eqPay(eq, eqL), pd, taxY: tx.yearTax(), paid, unpaid, trades, w, list, sigs: sgs, pnl: { x: sX - bX + sh * px[n - 1], y: shy.map((q, k) => sY[k] - bY[k] + q * ys[k][n - 1]), int: intr, tax: paid, fee: fees, unreal: eq[n - 1] - eqL[n - 1], unpaidTax: unpaid } };
 }
 
 // 연도별 손익(시작 자산=100 기준 금액): 세전 수익 = (자산 + 누적 납부세금)의 연간 증가, 세금 = 그 연도 귀속 세금(다음 해 5/1 납부분 + 마지막 해는 즉시 청산 세금),
@@ -113,13 +129,16 @@ function yearlyPnl(dates, sim) {
 const buyHold = px => px.map(v => v / px[0] * 100);
 
 function stats(e, dates) {
-  const n = e.length, yrs = (new Date(dates[n - 1]) - new Date(dates[0])) / 31557600000;
-  const r = e.map((v, i) => i ? v / e[i - 1] - 1 : 0).slice(1);
-  const m = r.reduce((a, b) => a + b, 0) / r.length, sd = Math.sqrt(r.reduce((a, b) => a + (b - m) ** 2, 0) / (r.length - 1));
+  const n = e.length;
+  if (!n) return { tot: 0, cagr: 0, mdd: 0, sh: 0, ca: 0, yr: {} };
+  const yrs = (new Date(dates[n - 1]) - new Date(dates[0])) / 31557600000;
   let pk = 100, mdd = 0; e.forEach(v => { pk = Math.max(pk, v); mdd = Math.min(mdd, v / pk - 1); });
-  const cg = (e[n - 1] / 100) ** (1 / yrs) - 1, ca = cg / Math.max(Math.abs(mdd), 1e-6); // 칼마: CAGR / |MDD|
   const by = {}; dates.forEach((d, i) => by[d.slice(0, 4)] = i);
-  const yr = {}; let pv = 100; Object.keys(by).forEach(y => { yr[y] = e[by[y]] / pv - 1; pv = e[by[y]]; });
+  const yr = {}; let pv = 100; Object.keys(by).forEach(y => { yr[y] = pv > 0 ? e[by[y]] / pv - 1 : 0; pv = e[by[y]]; });
+  if (n < 3 || !(yrs > 0)) return { tot: e[n - 1] / 100 - 1, cagr: 0, mdd, sh: 0, ca: 0, yr };
+  const r = e.map((v, i) => i ? (e[i - 1] > 0 ? v / e[i - 1] - 1 : 0) : 0).slice(1);
+  const m = r.reduce((a, b) => a + b, 0) / r.length, sd = Math.sqrt(r.reduce((a, b) => a + (b - m) ** 2, 0) / (r.length - 1));
+  const cg = e[n - 1] > 0 ? (e[n - 1] / 100) ** (1 / yrs) - 1 : -1, ca = cg / Math.max(Math.abs(mdd), 1e-6); // 칼마: CAGR / |MDD|
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca, yr };
 }
 
@@ -158,12 +177,17 @@ function interestFactors(dates, rate) {
 const yearsOf = dates => (new Date(dates[dates.length - 1]) - new Date(dates[0])) / 31557600000;
 // 연도별 수익률 없이 핵심 지표만 빠르게 계산 (stats와 같은 값)
 function statsLite(e, yrs) {
-  const n = e.length; let sum = 0, pk = Math.max(100, e[0]), mdd = Math.min(0, e[0] / 100 - 1); // 첫날 값(수수료로 100 미만일 수 있음)도 낙폭에 포함 (stats와 동일)
-  for (let i = 1; i < n; i++) { sum += e[i] / e[i - 1] - 1; }
+  const n = e.length;
+  if (!n) return { tot: 0, cagr: 0, mdd: 0, sh: 0, ca: 0 };
+  let pk = Math.max(100, e[0]), mdd = Math.min(0, e[0] / 100 - 1); // 첫날 값(수수료로 100 미만일 수 있음)도 낙폭에 포함 (stats와 동일)
+  for (let i = 1; i < n; i++) { if (e[i] > pk) pk = e[i]; const dd = e[i] / pk - 1; if (dd < mdd) mdd = dd; }
+  if (n < 3 || !(yrs > 0)) return { tot: e[n - 1] / 100 - 1, cagr: 0, mdd, sh: 0, ca: 0 };
+  let sum = 0;
+  for (let i = 1; i < n; i++) { sum += e[i - 1] > 0 ? e[i] / e[i - 1] - 1 : 0; }
   const m = sum / (n - 1); let ss = 0;
-  for (let i = 1; i < n; i++) { const r0 = e[i] / e[i - 1] - 1; const d = r0 - m; ss += d * d; if (e[i] > pk) pk = e[i]; const dd = e[i] / pk - 1; if (dd < mdd) mdd = dd; }
+  for (let i = 1; i < n; i++) { const r0 = e[i - 1] > 0 ? e[i] / e[i - 1] - 1 : 0; const d = r0 - m; ss += d * d; }
   const sd = Math.sqrt(ss / (n - 2)); // 표본표준편차: 수익률 개수(n-1)에서 1을 뺌 (stats와 동일)
-  const cg = (e[n - 1] / 100) ** (1 / yrs) - 1;
+  const cg = e[n - 1] > 0 ? (e[n - 1] / 100) ** (1 / yrs) - 1 : -1;
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
