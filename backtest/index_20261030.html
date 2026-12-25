@@ -65,6 +65,8 @@ canvas{width:100%;height:300px;display:block}canvas.hm{margin-bottom:8px;cursor:
 <label class="f"><span>종료일</span><input id="e" type="date"></label>
 </div>
 <datalist id="symlist"><option value="^NDX">나스닥100 지수</option><option value="^IXIC">나스닥 종합 지수</option><option value="^GSPC">S&amp;P500 지수</option><option value="^DJI">다우존스 지수</option><option value="^RUT">러셀2000 지수</option><option value="^SOX">필라델피아 반도체 지수</option><option value="^KS11">코스피</option><option value="^KQ11">코스닥</option><option value="^N225">닛케이225</option><option value="^VIX">VIX 변동성 지수</option><option value="QQQ">나스닥100 ETF</option><option value="SPY">S&amp;P500 ETF</option><option value="DIA">다우 ETF</option><option value="IWM">러셀2000 ETF</option><option value="QLD">나스닥100 2배</option><option value="TQQQ">나스닥100 3배</option><option value="SSO">S&amp;P500 2배</option><option value="UPRO">S&amp;P500 3배</option><option value="SOXL">반도체 3배</option><option value="TECL">기술주 3배</option><option value="SGOV">초단기 국채(0-3M)</option><option value="BIL">초단기 국채(1-3M)</option><option value="SHV">단기 국채(≤1Y)</option><option value="SHY">단기 국채(1-3Y)</option><option value="IEF">중기 국채(7-10Y)</option><option value="TLT">장기 국채(20Y+)</option><option value="AGG">미국 종합채권</option><option value="BND">미국 종합채권(뱅가드)</option><option value="TIP">물가연동채</option><option value="LQD">투자등급 회사채</option><option value="GLD">금</option><option value="IAU">금(아이셰어즈)</option><option value="SCHD">배당성장</option><option value="VYM">고배당</option><option value="XLP">필수소비재</option><option value="XLU">유틸리티</option><option value="USMV">최소변동성</option><option value="SPLV">저변동성</option><option value="DBC">원자재</option><option value="UUP">달러 인덱스</option></datalist>
+<label class="ck" style="margin-top:10px"><input type="checkbox" id="synon" checked> 레버리지 ETF 상장 전은 추정치로 채우기</label>
+<details class="rcd"><summary>추정 방법</summary><div class="mut">매매·비교 종목이 아래 레버리지 ETF이고 시작일이 상장 전이면, 기초 종목의 하루 수익률 × 배율에서 차입 비용(단기금리+0.5%p)과 운용보수(0.95%)를 뺀 값으로 채웁니다. 실제 시세가 있는 날은 항상 실제 값을 씁니다. 추정 구간은 모두 종가로 체결합니다.<br>지원: <span id="synList"></span><br>실제 시세와 겹치는 기간으로 확인하면 하루 움직임은 거의 같지만, 수익은 해마다 1~2%p쯤 다를 수 있습니다.</div></details>
 <div class="mut" id="symavail" style="margin-top:8px"></div><div class="mut" id="altbadge"></div></div>
 
 <div class="card"><h2>② 매매 규칙</h2>
@@ -106,7 +108,7 @@ canvas{width:100%;height:300px;display:block}canvas.hm{margin-bottom:8px;cursor:
 <div class="card" id="emptyBt" style="display:none">설정이 저장돼 있습니다. 아래 버튼을 누르면 결과가 나옵니다</div>
 <div class="runbar" id="runbar"><button class="p big" id="run" type="button">▶ 백테스트 실행</button></div>
 <section class="tab on" id="tab-bt">
-<div id="err" role="alert"></div><div class="warn" id="chkbadge" style="display:none"></div>
+<div id="err" role="alert"></div><div class="warn" id="synNote" style="display:none"></div><div class="warn" id="chkbadge" style="display:none"></div>
 <div class="warn" id="oldRes" style="display:none">아래는 이전 결과입니다</div>
 
 <div id="resSec" style="display:none">
@@ -260,10 +262,10 @@ $('rulesBox').addEventListener('click',e=>{const d=e.target.dataset&&e.target.da
 $('ruleAdd').onclick=()=>{RULES.push(newRule(Math.max(0,...RULES.map(r=>+r.n||0))+100,'100','0'));renderRules();try{estSweep()}catch(x){}save()};
 $('swRulesBox').addEventListener('input',e=>{const t=e.target,row=t.closest('[data-k]');if(!row||!t.dataset.f)return;RULES[+row.dataset.k][t.dataset.f]=t.value;try{estSweep()}catch(x){}})}
 function altBadge(){const v=($('alt').value||'').trim().toUpperCase(),el=$('altbadge');if(!el)return;if(!v){el.innerHTML='';return}el.innerHTML=`🛡 방어 ETF <b>${v.replace(/[^A-Z0-9.^=,\-+]/g,'')}</b> 적용 중 (매도 대금을 현금 대신 보유) <button id="altclr" type="button">해제(현금)</button> <button id="altCashCmp" type="button">현금과 비교</button>`;$('altclr').onclick=()=>{$('alt').value='';altBadge();save();goTab('bt');userRun()};$('altCashCmp').onclick=()=>{const only=v.replace(/[^A-Z0-9.^=,\-+]/g,'').split(/[,+]/).filter(x=>x&&x!='AUTO');goTab('def');recommend(only.length?{only}:undefined)}}
-function save(){altBadge();if(undoS&&undoS.after!==cfgKey())hideUndo();try{alPush()}catch(x){}try{syncCtx()}catch(x){}try{const o={};IDS.forEach(i=>o[i]=$(i).value);o.nohold=$('nohold').checked;o.hvon=$('hvon').checked;o.bkon=$('bkon').checked;o.pkon=$('pkon').checked;o.rules=JSON.stringify(RULES);localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
+function save(){altBadge();if(undoS&&undoS.after!==cfgKey())hideUndo();try{alPush()}catch(x){}try{syncCtx()}catch(x){}try{const o={};IDS.forEach(i=>o[i]=$(i).value);o.nohold=$('nohold').checked;o.hvon=$('hvon').checked;o.bkon=$('bkon').checked;o.pkon=$('pkon').checked;o.synon=$('synon').checked;o.rules=JSON.stringify(RULES);localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
 function restore(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(!o)return false;
 if(o.rules){try{const r=JSON.parse(o.rules);if(Array.isArray(r))RULES=r.map(x=>Object.assign(newRule(137,'',''),x))}catch(x){}}
-IDS.forEach(i=>{if(o[i]!=null&&$(i))$(i).value=o[i]});['sk','altsort'].forEach(i=>{if(!$(i).value)$(i).value='tot'});if(o.nohold!=null)$('nohold').checked=o.nohold;if(o.hvon!=null)$('hvon').checked=o.hvon;if(o.bkon!=null)$('bkon').checked=o.bkon;if(o.pkon!=null)$('pkon').checked=o.pkon;
+IDS.forEach(i=>{if(o[i]!=null&&$(i))$(i).value=o[i]});['sk','altsort'].forEach(i=>{if(!$(i).value)$(i).value='tot'});if(o.nohold!=null)$('nohold').checked=o.nohold;if(o.hvon!=null)$('hvon').checked=o.hvon;if(o.bkon!=null)$('bkon').checked=o.bkon;if(o.pkon!=null)$('pkon').checked=o.pkon;if(o.synon!=null)$('synon').checked=o.synon;
 return true}catch(e){return false}}
 restore();renderRules();bindRules();
 // 앱(WebView)에서는 confirm() 창이 뜨지 않고 바로 '취소'가 되므로, 화면 안에서 한 번 묻는다
@@ -370,7 +372,7 @@ let altSyms=(Array.isArray(altIn)?altIn:String(altIn).split(',')).map(x=>String(
 if(altSyms.length==1&&altSyms[0]=='AUTO'){const list=[...new Set(($('altlist').value.trim()?$('altlist').value.split(','):(UNI||LC_ALL).slice(0,20)).map(x=>x.trim().toUpperCase()).filter(Boolean))];const okc=await Promise.all(list.map(async x=>{try{const r=await load(x,s,e);return r.length&&dday(s,r[0][0])<=5?x:null}catch(_){return null}}));altSyms=okc.filter(Boolean);if(!altSyms.length)throw Error('AUTO: 시작일에 데이터가 있는 방어 ETF 후보가 없습니다 (시작일을 늦추거나 후보를 바꾸세요)')}
 altSyms=[...new Set(altSyms)].filter(x=>x!=trd);const alt=altSyms.join('+');
 checkSyms([sig,trd,...cmp,...altSyms]);const tp=+$('tax').value||0,fp=+$('fee').value||0;if(!(tp>=0&&tp<=100))throw Error('세율은 0~100% 사이여야 합니다');if(!(fp>=0&&fp<=20))throw Error('수수료는 0~20% 사이여야 합니다');
-const needO=needOpenNow(cf.ar),rowsBy={},syms=[...new Set([sig,trd,...cmp,...altSyms])],data={};await Promise.all(syms.map(async x=>{const r=await load(x,x==sig?xs:s,e,needO&&(x==trd||altSyms.includes(x)));data[x]=new Map(r);rowsBy[x]=r}));if(stale())return null;
+const needO=needOpenNow(cf.ar),rowsBy={},syms=[...new Set([sig,trd,...cmp,...altSyms])],data={};await Promise.all(syms.map(async x=>{const r=await (x==trd||(cmp.includes(x)&&x!=sig&&!altSyms.includes(x))?loadL:load)(x,x==sig?xs:s,e,needO&&(x==trd||altSyms.includes(x)));data[x]=new Map(r);rowsBy[x]=r}));if(stale())return null;
 const full=[...data[sig].keys()].sort(),s2=readyStart(full,maxN,s);if(s2==null)throw Error(`${sig} 데이터(${full.length}일)가 지표 기간(${maxN}일)보다 짧아 신호를 만들 수 없습니다`);const dates=full.filter(d=>d>=s2&&data[trd].has(d));if(dates.length<3)throw Error('겹치는 데이터가 부족합니다');
 const altP=altSyms.map(a=>alignAlt(data[a],dates)),PB=x=>backfill(alignAlt(data[x],dates));{const none=altSyms.filter((a,k)=>!altP[k].some(Number.isFinite));if(none.length)throw Error(`${none.join(', ')} 방어 ETF 데이터가 백테스트 기간(${dates[0]}~${dates.at(-1)})에 없습니다`)}
 if(!silent)showChk([...[...new Set([sig,trd,...cmp,...altSyms])].map(x=>symCheck(x,rowsBy[x],needO&&(x==trd||altSyms.includes(x)))),...(sig!=trd?[alignCheck(data[sig],data[trd],sig,trd)].filter(Boolean):[]),periodCheck(sig,trd,s,dates,full,maxN,rowsOf(data[trd])[0][0]),...altSyms.filter(a=>rowsOf(data[a])[0][0]>dates[0]).map(a=>({name:`방어 ETF ${a}`,n:rowsOf(data[a]).length,from:rowsOf(data[a])[0][0],to:rowsOf(data[a]).at(-1)[0],warn:[`${a} 데이터가 ${rowsOf(data[a])[0][0]}부터라 그 전에는 현금으로 보유(이자만 받음), ${rowsOf(data[a])[0][0]}부터 ${a}로 보유`],info:''}))]);
@@ -381,7 +383,8 @@ let cashSim=null;const evs=await buildEvs(full,fpx,pos,cf);if(stale())return nul
 const sim=simulateTargets(dates,P(trd),alt?altP:null,evs,oo),w=sim.w;if(alt&&!silent)cashSim=simulateTargets(dates,P(trd),null,evs,oo);
 if(silent){const st=stats(sim.eqP,dates),ath0=e=>e.map((v,i)=>i==e.length-1?v-Math.max(0,v-100)*taxRate:v),bhA=altSyms.length>1?(()=>{const bs=altSyms.map(a=>buyHold(PB(a)));return bs[0].map((_,i)=>bs.reduce((q,b)=>q+b[i],0)/bs.length)})():(altSyms.length?buyHold(PB(altSyms[0])):null);
 return{st,pnl:sim.pnl,paid:sim.paid,trades:sim.trades,from:dates[0],to:dates.at(-1),n:dates.length,dates,e:sim.eqP,bhTrd:ath0(buyHold(P(trd))),bhSig:sig!=trd?ath0(buyHold(P(sig))):null,bhAlt:bhA?ath0(bhA):null,sigN:sig,trdN:trd}}
-const ctx={trades:sim.list,w,sigs:sim.sigs||null,now:nowInfo(fpx,evs,cf),lines:cf.ar.filter(r=>r.ty==='ma').map(r=>{const mv=ma(fpx,r.n);return{name:`이평${r.k} ${r.n}일선(${sig})`,c:ruleCol(r.k),e:pos.map(i=>mv[i]/fpx[pos[0]]*100)}})};
+{const t=synTxt([trd,...cmp],dates[0]),el=$('synNote');el.style.display=t?'':'none';el.textContent=t?'⚠ '+t+'입니다. 참고용으로 보세요.':''}
+const ctx={syn:SYNR[trd]&&SYNR[trd].to>=dates[0]?dates.findIndex(d=>d>=SYNR[trd].real):-1,trades:sim.list,w,sigs:sim.sigs||null,now:nowInfo(fpx,evs,cf),lines:cf.ar.filter(r=>r.ty==='ma').map(r=>{const mv=ma(fpx,r.n);return{name:`이평${r.k} ${r.n}일선(${sig})`,c:ruleCol(r.k),e:pos.map(i=>mv[i]/fpx[pos[0]]*100)}})};
 // 보유 비교는 그 시점에 팔았다고 가정한 세후 가치(수익의 세율만큼 차감, 손실은 그대로)
 const ath=e=>e.map((v,i)=>i==e.length-1?v-Math.max(0,v-100)*taxRate:v),sfx=taxRate>0?' (세후)':'';
 const out=[{name:`전략(${sig} 신호→${trd}${alt?' · 방어 '+alt:''})${sfx}`,e:sim.eqP},...(cashSim?[{name:`전략(${sig} 신호→${trd} · 현금)${sfx}`,e:cashSim.eqP}]:[]),{name:`${trd} 단순보유${sfx}`,e:ath(buyHold(P(trd)))},...(alt?[{name:`${altSyms.length>1?'방어 바구니('+alt+')':alt} 단순보유${sfx}`,e:ath(altSyms.length>1?(()=>{const bs=altSyms.map(a=>buyHold(PB(a)));return bs[0].map((_,i)=>bs.reduce((q,b)=>q+b[i],0)/bs.length)})():buyHold(PB(altSyms[0])))}]:[]),...[...new Set([sig,...cmp])].filter(x=>x!=trd&&!altSyms.includes(x)).map(x=>({name:`${x} 단순보유${sfx}`,e:ath(buyHold(P(x)))}))];
@@ -445,6 +448,7 @@ for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,y=T+(1-k/4)*(H-T-B);g.beginPath();g
 axisLabels(g,dates,X,V,L,W,R,H);if(!pos)noLogMsg(g,L,T);
 g.save();g.beginPath();g.rect(L,T,W-L-R,H-T-B);g.clip();out.forEach(o=>{if(o.hidden)return;g.strokeStyle=C(o.c);g.lineWidth=1.6;g.beginPath();o.e.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.stroke()});
 // 이평선(신호 종목 가격 기준, 시작=100): 점선
+if(ctx&&ctx.syn>0){const x=X(ctx.syn);if(x>L&&x<W-R){g.setLineDash([2,3]);g.beginPath();g.moveTo(x,T);g.lineTo(x,H-B);g.stroke();g.textAlign='right';g.fillText('추정 ◀',x-3,T+24);g.textAlign='left';g.fillText('▶ 실제',x+3,T+24)}}
 g.setLineDash([5,3]);mls.forEach(o=>{g.strokeStyle=C(o.c);g.lineWidth=1.3;g.beginPath();let st0=false;o.e.forEach((v,i)=>{if(!(v>0))return;st0?g.lineTo(X(i),Y(v)):(g.moveTo(X(i),Y(v)),st0=true)});g.stroke()});g.setLineDash([]);
 // 매수/매도 마커: 전략 선 위 체결일에 표시
 if(ctx&&!out[0].hidden){const e0=out[0].e,mk=(i,key,buy)=>{const px=X(i),py=Y(e0[i]),z=6,d=buy?1:-1,col=C(sigCol(key));g.fillStyle=col;g.strokeStyle=C('--card');g.lineWidth=1;g.beginPath();
@@ -542,9 +546,20 @@ const ready=full[Math.min(maxN,full.length)-1];if(maxN>1&&ready>s)w.push(`${sig}
 return{name:'백테스트 구간',n:dates.length,from:eff,to:dates.at(-1),warn:w,info:`${sig} 데이터 ${full[0]}~ · ${trd} 데이터 ${trdFirst}~`}}
 // 종목 입력 시 데이터 시작일(상장일) 표시
 let availTimer=null;
+// 레버리지 ETF: [배율, 기초 종목, 기초 종목 상장 전에 쓸 지수]. 배율이 바뀐 적이 있거나(ERX·NUGT) 추정이 실제와 많이 다른(FAS·USD) 종목은 넣지 않음
+const SYN={TQQQ:[3,'QQQ','^NDX'],QLD:[2,'QQQ','^NDX'],TECL:[3,'XLK'],ROM:[2,'XLK'],SOXL:[3,'^SOX'],UPRO:[3,'SPY','^GSPC'],SPXL:[3,'SPY','^GSPC'],SSO:[2,'SPY','^GSPC'],UDOW:[3,'DIA','^DJI'],DDM:[2,'DIA','^DJI'],TNA:[3,'IWM','^RUT'],URTY:[3,'IWM','^RUT'],UWM:[2,'IWM','^RUT'],LABU:[3,'XBI'],CURE:[3,'XLV'],TMF:[3,'TLT']},SYNR={};
+$('synList').textContent=Object.keys(SYN).join(', ');
+const synOf=x=>$('synon').checked?SYN[x]:null;
+// 시세를 받고, 시작일이 상장 전인 레버리지 ETF면 앞 구간을 추정치로 채운다. SYNR[종목]={from,to,txt}: 채운 구간
+async function loadL(sym,s,e,needOpen){const rows=await load(sym,s,e,needOpen),m=synOf(sym);delete SYNR[sym];if(!m||!rows.length||dday(s,rows[0][0])<=5)return rows;
+const t0=rows[0][0];let base=await load(m[1],s,e);if(!base.length)return rows;if(m[2]&&dday(s,base[0][0])>5){const b0=base[0],ix=(await load(m[2],s,e)).filter(r=>r[0]<=b0[0]);if(ix.length>1&&ix.at(-1)[0]===b0[0]){const k=b0[1]/ix.at(-1)[1];base=ix.slice(0,-1).map(r=>[r[0],r[1]*k]).concat(base)}}
+let rate=[];try{rate=await load('^IRX',s,e)}catch(x){}
+const out=synthRows(rows,base,rate,m[0]);if(out.length>rows.length)SYNR[sym]={from:out[0][0],to:out[out.length-rows.length-1][0],real:t0,txt:`${m[1]} ${m[0]}배`};return out}
+// 결과에 들어간 추정 구간 안내(없으면 '')
+function synTxt(syms,from){return[...new Set(syms)].map(x=>SYNR[x]&&SYNR[x].to>=from?`${x} ${SYNR[x].from>from?SYNR[x].from:from}~${SYNR[x].to}`+`은 실제 시세가 아니라 ${SYNR[x].txt}로 추정한 값`:'').filter(Boolean).join(' · ')}
 async function updAvail(){const el=$('symavail');const syms=[...new Set([$('sig').value,$('trd').value,...$('cmp').value.split(','),...$('alt').value.split(',')].map(x=>x.trim().toUpperCase()).filter(x=>x&&x!='AUTO'))];if(!syms.length){el.textContent='';return}
 if(syms.some(x=>!SYM_OK.test(x))){el.textContent='⚠️ 종목 코드가 올바르지 않습니다 (영문 대문자·숫자·.^=- 만 사용)';return}el.textContent='데이터 시작일 확인 중…';const e=$('e').value||new Date().toISOString().slice(0,10),sd=$('s').value;
-const out=await Promise.all(syms.map(async x=>{try{const r=await load(x,'2000-01-01',e);if(!r.length)return`<div>⚠️ <b>${x}</b> 데이터 없음</div>`;const f=r[0][0],l=r.at(-1)[0],late=sd&&dday(sd,f)>5;return`<div>${late?'⚠️':'📅'} <b>${x}</b> 데이터 ${f} ~ ${l} (${r.length.toLocaleString()}일)${kindTxt(x)?' · '+kindTxt(x):''}${late?` — 시작일(${sd})보다 늦어 <b>${f}</b>부터 계산됨`:''}</div>`}catch(x2){return`<div>⚠️ <b>${x}</b> ${errKo(x2.message)}</div>`}}));
+const out=await Promise.all(syms.map(async x=>{try{const r=await load(x,'2000-01-01',e);if(!r.length)return`<div>⚠️ <b>${x}</b> 데이터 없음</div>`;const f=r[0][0],l=r.at(-1)[0],late=sd&&dday(sd,f)>5;return`<div>${late?'⚠️':'📅'} <b>${x}</b> 데이터 ${f} ~ ${l} (${r.length.toLocaleString()}일)${kindTxt(x)?' · '+kindTxt(x):''}${late?(synOf(x)&&x!=$('alt').value.trim().toUpperCase()?` — 그 전은 <b>${synOf(x)[1]} ${synOf(x)[0]}배 추정치</b>로 계산`:` — 시작일(${sd})보다 늦어 <b>${f}</b>부터 계산됨`):''}</div>`}catch(x2){return`<div>⚠️ <b>${x}</b> ${errKo(x2.message)}</div>`}}));
 el.innerHTML=out.join('');syncHv()}
 // 손익 분해: pnl={x:매매종목 손익, y:[방어자산별 손익], int:현금이자, tax:실현세금, unreal:미실현세금(청산가정)}
 // 납부일(5/1)이 지났는데 자산이 모자라 못 낸 세금. sim.unpaid 에는 아직 납부일이 안 된 지난해 세금도 들어 있어 따로 구분
@@ -651,14 +666,14 @@ const maxN=needDays(LSw.map(r=>({ty:r.ty,n:Math.max(...r.n)}))),ext=new Date(s);
 // 시세를 기다리는 동안 설정이 바뀔 수 있어, 비용·지연·비교값(fp)을 여기서 모두 읽는다
 const init=Math.min(100,Math.max(0,+$('init').value||0))/100,o={delay:Math.max(1,Math.floor(+$('delay').value||1)),init,cashRate:(+$('cash').value||0)/100,tax:(+$('tax').value||0)/100,fee:(+$('fee').value||0)/100};
 const fp0=baseFp(),c1=Math.max(1,+RULES[LSw[0].k-1].nc||1),c2=LSw[1]?Math.max(1,+RULES[LSw[1].k-1].nc||1):1;
-say(el,'시세 받는 중…');const needO=LSw.some(r=>r.fu.includes('o')||r.fd.includes('o'));const ds=await Promise.all([load(sig,xs,e),load(trd,s,e,needO),...altS.map(a=>load(a,s,e,needO))]);const ms=new Map(ds[0]),mt=new Map(ds[1]),mA=altS.map((a,i)=>new Map(ds[2+i]));const full=[...ms.keys()].sort(),s2=readyStart(full,maxN,s);if(s2==null)throw Error(`${sig} 데이터(${full.length}일)가 지표 기간(${maxN}일)보다 짧아 신호를 만들 수 없습니다`);const dates=full.filter(d=>d>=s2&&mt.has(d));if(dates.length<3)throw Error('겹치는 데이터가 부족합니다');
+say(el,'시세 받는 중…');const needO=LSw.some(r=>r.fu.includes('o')||r.fd.includes('o'));const ds=await Promise.all([(sig==trd?loadL:load)(sig,xs,e),loadL(trd,s,e,needO),...altS.map(a=>load(a,s,e,needO))]);const ms=new Map(ds[0]),mt=new Map(ds[1]),mA=altS.map((a,i)=>new Map(ds[2+i]));const full=[...ms.keys()].sort(),s2=readyStart(full,maxN,s);if(s2==null)throw Error(`${sig} 데이터(${full.length}일)가 지표 기간(${maxN}일)보다 짧아 신호를 만들 수 없습니다`);const dates=full.filter(d=>d>=s2&&mt.has(d));if(dates.length<3)throw Error('겹치는 데이터가 부족합니다');
 showChk([...[...new Set([sig,trd,...altS])].map(x=>symCheck(x,x==sig?ds[0]:x==trd?ds[1]:ds[2+altS.indexOf(x)],needO&&(x==trd||altS.includes(x)))),...(sig!=trd?[alignCheck(ms,mt,sig,trd)].filter(Boolean):[]),periodCheck(sig,trd,s,dates,full,maxN,rowsOf(mt)[0][0])]);
 const fpx=full.map(d=>ms.get(d)),idx=new Map(full.map((d,i)=>[d,i])),pos=dates.map(d=>idx.get(d)),px=dates.map(d=>mt.get(d)),py=altS.length?mA.map(m=>alignAlt(m,dates)):null;if(py){const none=altS.filter((a,k)=>!py[k].some(Number.isFinite));if(none.length)throw Error(`${none.join(', ')} 방어 ETF 데이터가 백테스트 기간에 없습니다`)}
 let hv=null;if(h){const sc=hvScale(fpx,h);hv={sc:pos.map(i=>sc[i]),step:h.step}}let bk=null;if(bc){const bf=brakeFlags(fpx,bc);bk=pos.map(i=>bf[i])}
 const pk=pc?{...pc,blk:(b=>pos.map(i=>b[i]))(peakBlock(fpx,pc,pos[0]))}:null;
 if(needO){o.ox=openCol(ds[1],dates,trd);if(altS.length)o.oy=openAltArr(Object.fromEntries(altS.map((a,i)=>[a,ds[2+i]])),altS,dates)}
 const bhE=buyHold(px).map((v,i,a)=>i==a.length-1?v-Math.max(0,v-100)*o.tax:v),bh=stats(bhE,dates);
-const meta={ev:2,lim:null,rk:LSw.map(r=>r.k),c1,c2,sig,trd,fp:fp0,hvon:useH,...(pc?{pkon:true}:{}),alt:altS.join('+'),delay:o.delay,range:`${dates[0]}~${dates.at(-1)}`,bh:{tot:bh.tot,mdd:bh.mdd,sh:bh.sh,ca:bh.ca,taxed:o.tax>0}};
+const meta={ev:2,lim:null,rk:LSw.map(r=>r.k),c1,c2,sig,trd,fp:fp0,hvon:useH,...(pc?{pkon:true}:{}),alt:altS.join('+'),delay:o.delay,range:`${dates[0]}~${dates.at(-1)}${SYNR[trd]&&SYNR[trd].to>=dates[0]?` (~${SYNR[trd].to} 추정치)`:''}`,bh:{tot:bh.tot,mdd:bh.mdd,sh:bh.sh,ca:bh.ca,taxed:o.tax>0}};
 if(!swEngine)swEngine=await (await fetch('/engine_20261030.js')).text();
 if(swAW){swAW.terminate();swAW=null}swMeta=meta;swSeq++;
 // 멀티 워커: 조합 번호 공간을 코어 수만큼 나눠 동시에 계산 (백그라운드 실행, 화면 조작 가능)
@@ -750,7 +765,7 @@ async function prepScan(){const sig=$('sig').value.trim().toUpperCase(),trd=$('t
 const init=Math.min(100,Math.max(0,+$('init').value||0))/100,delay=Math.max(1,Math.floor(+$('delay').value||0)),cashRate=(+$('cash').value||0)/100,taxRate=(+$('tax').value||0)/100,fee=(+$('fee').value||0)/100;
 const cf=cfgSnap(),maxN=needDays(cf.ar);
 const ext=new Date(s);ext.setDate(ext.getDate()-Math.ceil(maxN*1.5)-14);const xs=ext.toISOString().slice(0,10);
-const sigM=new Map(await load(sig,xs,e)),trdRows=await load(trd,s,e,needOpenNow(cf.ar)),trdM=new Map(trdRows),full=[...sigM.keys()].sort(),s2=readyStart(full,maxN,s),dates0=full.filter(d=>d>=(s2||s)&&trdM.has(d)),fidx=new Map(full.map((d,i)=>[d,i])),fpx=full.map(d=>sigM.get(d)),pos=dates0.map(d=>fidx.get(d)),px0=dates0.map(d=>trdM.get(d)),d0i=Uint32Array.from(dates0,s2i);
+const sigM=new Map(await (sig==trd?loadL:load)(sig,xs,e)),trdRows=await loadL(trd,s,e,needOpenNow(cf.ar)),trdM=new Map(trdRows),full=[...sigM.keys()].sort(),s2=readyStart(full,maxN,s),dates0=full.filter(d=>d>=(s2||s)&&trdM.has(d)),fidx=new Map(full.map((d,i)=>[d,i])),fpx=full.map(d=>sigM.get(d)),pos=dates0.map(d=>fidx.get(d)),px0=dates0.map(d=>trdM.get(d)),d0i=Uint32Array.from(dates0,s2i);
 const evs=await buildEvs(full,fpx,pos,cf),ox0=openArr(evs,trdRows,dates0,trd);
 return{one(c){const n0=dates0.length,py=new Array(n0),oy=ox0?new Array(n0).fill(NaN):null;if(oy&&!c.o)return{error:'시가 데이터가 없습니다'};let j=0,last=NaN,fi=-1;for(let i=0;i<n0;i++){const di=d0i[i];while(j<c.d.length&&c.d[j]<=di){last=c.p[j];j++}py[i]=last;if(oy&&j>0&&c.d[j-1]===di&&c.o[j-1]>0)oy[i]=c.o[j-1];if(fi<0&&Number.isFinite(last))fi=i} // 상장 전은 NaN → 그 구간은 현금
 if(fi<0)return{error:'백테스트 기간에 데이터가 없습니다'};const dates=dates0,px=px0,sim=simulateTargets(dates,px,py,evs,{delay,init,cashRate,tax:taxRate,fee,ox:ox0,oy});
@@ -844,7 +859,7 @@ $('altgo').onclick=()=>altScan();$('altsort').addEventListener('change',renderAl
 $('sw').onclick=sweep;
 ['sig','trd','cmp','alt','s','e'].forEach(i=>$(i).addEventListener('change',()=>{clearTimeout(availTimer);availTimer=setTimeout(updAvail,300)}));updAvail();$('mddgo').onclick=refilter;$('mddlim').addEventListener('keydown',e=>{if(e.key=='Enter')refilter()});$('sk').addEventListener('change',()=>resort());
 
-['hvon','bkon','pkon'].forEach(i=>$(i).addEventListener('change',()=>{estSweep();save()}));
+['hvon','bkon','pkon'].forEach(i=>$(i).addEventListener('change',()=>{estSweep();save()}));$('synon').addEventListener('change',()=>{save();updAvail()});
 $('r10').onclick=()=>{RULES.forEach(r=>{r.us='0,50,100';r.ds='0,50,100'});renderSwRules();estSweep();save()};$('r0').onclick=()=>{RULES.forEach(r=>{r.us='';r.ds=''});renderSwRules();estSweep();save()};
 ['hvt','hvn','hvl','hvs','bkn','bkt','pkn','pks','pkb'].forEach(i=>$(i).addEventListener('input',()=>{estSweep();syncHv()}));estSweep();
 // 방어 ETF 시가 체결 계산이 바뀌었으므로(ev:2) 그 전에 저장한 방어 ETF 결과는 복원하지 않음
@@ -857,7 +872,7 @@ function resort(){if(swAW){refilter();return}const rows=window._swrows,key=$('sk
 restoreSweep();
 // 마지막 방어 ETF 찾기 결과 저장/복원 (화면 크기 변경·앱 재시작 후에도 유지, 종료일과 설정이 같을 때만 복원하고 다르면 안내)
 // 방어 ETF 결과에 영향을 주는 값만 넣는다(정렬·MDD 제한·비교 종목은 제외)
-const altFp=()=>{const o={ev:3};['sig','trd','s','e','init','cash','delay','tax','fee','altref','altpin','altn','altlist','hvt','hvn','hvl','hvs','bkn','bkt'].forEach(i=>o[i]=$(i).value);o.hvon=$('hvon').checked;o.bkon=$('bkon').checked;o.rules=RULES.map(r=>[r.on,tyOf(r),r.th,r.n,r.up,r.dn,r.du,r.dd,r.fu,r.fd]);if($('pkon').checked)o.pk=['pkn','pks','pkb'].map(i=>$(i).value);return JSON.stringify(o)};
+const altFp=()=>{const o={ev:3};['sig','trd','s','e','init','cash','delay','tax','fee','altref','altpin','altn','altlist','hvt','hvn','hvl','hvs','bkn','bkt'].forEach(i=>o[i]=$(i).value);o.hvon=$('hvon').checked;o.bkon=$('bkon').checked;if(SYN[$('trd').value.trim().toUpperCase()])o.syn=$('synon').checked;o.rules=RULES.map(r=>[r.on,tyOf(r),r.th,r.n,r.up,r.dn,r.du,r.dd,r.fu,r.fd]);if($('pkon').checked)o.pk=['pkn','pks','pkb'].map(i=>$(i).value);return JSON.stringify(o)};
 function saveAlt(){try{const d=window._altData;if(!d)return;const rows=d.rows.map(r=>{if(r.base)return{base:true,sym:r.sym,name:r.name};const o={...r};delete o.e;delete o.dates;delete o.bhAlt;return o});idbPut('__altlast',{t:Date.now()+30*864e5,fp:d.fp,sort:$('altsort').value,data:{...d,rows}})}catch(x){}}
 async function restoreAlt(){try{const s=await idbGet('__altlast');if(!s||altBusy||window._altData)return;if(s.fp!==altFp()){say($('recmsg'),'날짜·설정·앱 버전이 바뀌어 저장된 결과를 불러오지 않았습니다. 다시 찾아 주세요');return}if(runP)await runP;else await run();if(!window._last||altBusy||window._altData||s.fp!==altFp())return;const base=await run({silent:true,alt:''});if(base.error||altBusy||window._altData)return;const d=s.data;d.rows=d.rows.map(r=>r.base?{sym:r.sym,name:r.name,base:true,...base}:r);window._altData=d;window._altRows=d.rows.filter(r=>!r.base).map(r=>({sym:r.sym,corr:r.corr,from:r.from,mdd:r.st.mdd,ca:r.st.ca}));if(s.sort)$('altsort').value=s.sort;if(!$('altsort').value)$('altsort').value='tot';renderAlt();say($('recmsg'),'이전 방어 ETF 찾기 결과를 복원했습니다')}catch(x){}}
 setTimeout(restoreAlt,0);
@@ -873,7 +888,7 @@ function goTab(t){if(t!==curTab)try{history.pushState({t},'')}catch(x){}showTab(
 function onPop(e){showTab((e.state&&e.state.t)||'bt')}
 addEventListener('popstate',onPop);
 // 백테스트 탭의 설정 중 스윕·방어 ETF 결과에 영향을 주는 값(기간·비율은 스윕이 따로 정하므로 제외)
-const baseFp=()=>JSON.stringify(['sig','trd','alt','s','e','init','cash','tax','fee','delay','hvt','hvn','hvl','hvs','bkn','bkt'].map(i=>$(i).value).concat([$('hvon').checked,$('bkon').checked],RULES.filter(r=>r.on).map(r=>tyOf(r)+(tyOf(r)==='hv'?r.th:'')),$('pkon').checked?['pk',...['pkn','pks','pkb'].map(i=>$(i).value)]:[]));
+const baseFp=()=>JSON.stringify(['sig','trd','alt','s','e','init','cash','tax','fee','delay','hvt','hvn','hvl','hvs','bkn','bkt'].map(i=>$(i).value).concat([$('hvon').checked,$('bkon').checked],RULES.filter(r=>r.on).map(r=>tyOf(r)+(tyOf(r)==='hv'?r.th:'')),SYN[$('trd').value.trim().toUpperCase()]?['syn'+$('synon').checked]:[],$('pkon').checked?['pk',...['pkn','pks','pkb'].map(i=>$(i).value)]:[]));
 function ctxText(){const v=i=>$(i).value.trim(),alt=v('alt').toUpperCase(),rs=RULES.map((r,k)=>r.on?`${{ma:'이평 ',roc:'ROC ',hv:'HV '}[tyOf(r)]}${r.n}(↑${pctTxt(pctOrNull(r.up)==null?null:pctOrNull(r.up)/100)} ↓${pctTxt(pctOrNull(r.dn)==null?null:pctOrNull(r.dn)/100)})`:'').filter(Boolean).join(' / ')||'없음';return `<b>${v('sig').toUpperCase()}</b> 신호 → <b>${v('trd').toUpperCase()}</b> 매매 · ${v('s')}~ · ${rs}${$('hvon').checked?` / HV 비중조절 ${v('hvt')}%`:''}${$('bkon').checked?` / 비상 정지 HV${v('bkn')}>${v('bkt')}%`:''}${$('pkon').checked?` / 고점 대비 -${+v('pks')}%/-${+v('pkb')}% 차단(${+v('pkn')}일)`:''} · ${alt?'방어 '+alt:'현금'} · 지연 ${v('delay')}일 · 세율 ${v('tax')}% · 수수료 ${v('fee')}%`}
 function syncCtx(){$('ctx').innerHTML=ctxText();syncHv();
  const st=(el,fp,msg)=>{const stale=fp&&fp!==baseFp();el.style.display=stale?'':'none';if(stale)el.textContent=msg};

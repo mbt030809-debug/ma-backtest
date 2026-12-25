@@ -52,6 +52,13 @@ def yahoo(symbol, start, end):
 
 def mock(symbol, start, end):
     rnd = random.Random(symbol)
+    if symbol == "^IRX":  # 모의 단기금리: 연 3%
+        d, e, out = date.fromisoformat(start), date.fromisoformat(end), []
+        while d <= e:
+            if d.weekday() < 5:
+                out.append([d.isoformat(), 3.0, 3.0])
+            d += timedelta(days=1)
+        return out, "close"
     if symbol == "^VIX":  # 모의 VIX: 20 근처에서 출렁이는 값
         d, e, v, out = date.fromisoformat(start), date.fromisoformat(end), 20.0, []
         while d <= e:

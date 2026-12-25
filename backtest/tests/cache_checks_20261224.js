@@ -265,6 +265,18 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     a.el('hvon').checked = a.el('pkon').checked = true; c = put(); ok(Object.keys(c).slice(-4).join() === 'rules,hv,bk,pk', '알림 설정 순서: hv, bk, pk', c);
   }
 
+  console.log('4-9) 레버리지 ETF 상장 전 추정치');
+  {
+    const mk = x => { const p = fresh({ settings: { rules: OPEN, ...x } }); p.M.first.TECL = '2017-03-01'; const o = p.M.rows; p.M.rows = (s, a, b) => s === '^IRX' ? o(s, a, b).map(r => [r[0], 3, 3]) : o(s, a, b); return p; };
+    const p = mk({}); await p.ready(); await p.ev('run()'); const D = p.ev('_last[1]'), note = p.el('synNote');
+    ok(D[0] === '2014-01-02' && /TECL 2014-01-02~2017-02-28은 실제 시세가 아니라 XLK 3배로 추정/.test(note.textContent) && note.style.display === '', '시작일이 상장 전으로 내려가고 추정 구간을 안내', [D[0], note.textContent]);
+    ok(p.ev('_last[1][_last[2].syn]') === '2017-03-01', '차트 경계 = 첫 실제 시세일'); ok(p.ev("_last[2].trades.filter(t=>t.asset==='X'&&t.fill&&_last[1][t.i]<'2017-03-01').every(t=>t.fill==='c')"), '추정 구간은 종가 체결');
+    const r = await three(p, 'GLD'); ok(r.same, '추정 구간 포함: run = sweep = prepScan', r); ok(/추정치/.test(p.ev('swMeta.range')), '스윕 기간에 추정치 표시');
+    p.el('alt').value = ''; p.el('synon').checked = false; await p.ev('run()'); ok(p.ev('_last[1][0]') === '2017-03-01' && p.el('synNote').style.display === 'none', '끄면 예전처럼 상장일부터', p.ev('_last[1][0]'));
+    p.el('synon').checked = true; p.el('s').value = '2018-01-02'; await p.ev('run()'); ok(p.el('synNote').style.display === 'none' && p.ev('_last[2].syn') === -1, '상장 뒤부터 시작하면 추정치를 쓰지 않음');
+    const c = p.calls('^IRX'); await p.ev('run()'); ok(p.calls('^IRX') === c, '필요 없으면 금리를 받지 않음');
+  }
+
   console.log('5) 미납 세금 표시');
   {
     const p = fresh(); await p.ready();

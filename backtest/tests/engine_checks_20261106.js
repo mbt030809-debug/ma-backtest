@@ -54,6 +54,12 @@ console.log('4-2) 비상 정지 — 독립 구현과 일치, 정지가 없으면
   const A=E.simulateTargets(ds,px,null,src,oo),B=E.simulateTargets(ds,px,null,E.brakeEvents(src,E.brakeFlags(px,{n,th:9}),init),oo);ok(A.eq.every((v,i)=>v===B.eq[i])&&A.trades===B.trades,'정지가 없으면 결과가 원래와 똑같음',{t});
   const S=E.simulateTargets(ds,px,null,out,oo);let held=true;for(let i=oo.delay;i<N;i++){let all=true;for(let j=i-oo.delay;j<=i;j++)if(!off[j])all=false;if(all&&S.w[i]>1e-12)held=false}ok(held,'정지 중(체결 뒤)에는 주식 0%',{t})}
  ok(stops>100,'정지가 일어나야 검사가 의미 있음',stops);console.log('   정지',stops,'회')}
+console.log('4-9) 레버리지 상장 전 추정 시세');
+{for(let t=0;t<50;t++){const N=300,ds=mkDates(N),cut=50+Math.floor(rnd()*200),lev=2+t%2;let a=100;const base=ds.map(d=>[d,a*=1+(rnd()-.49)*.03]),rate=ds.filter((_,i)=>i%3===0).map((d,i)=>[d,i%7]);
+  // 독립 구현: 앞에서부터 곱해 만든 지수를 상장일 종가에 맞춤
+  let v=1,ir=rate[0][1];const ix=[1];for(let i=1;i<N;i++){const q=rate.filter(r=>r[0]<=ds[i]).at(-1);if(q)ir=q[1];v*=1+lev*(base[i][1]/base[i-1][1]-1)-((lev-1)*(ir/100+.005)+.0095)*((new Date(ds[i])-new Date(ds[i-1]))/864e5)/365;ix.push(v)}
+  const real=ds.slice(cut).map((d,i)=>[d,50+i,49+i]),o=E.synthRows(real,base,rate,lev);ok(o.length===N&&o.every((r,i)=>r[0]===ds[i])&&o.slice(cut).every((r,i)=>r===real[i])&&o.slice(0,cut).every((r,i)=>close(r[1],50*ix[i]/ix[cut],1e-9)&&r[2]===null),'추정 시세가 독립 구현과 같고 실제 구간은 그대로',{t})}
+ ok(E.synthRows([['2020-01-02',1,1]],[['2019-01-02',1]],[],3).length===1,'상장일에 기초 시세가 없으면 채우지 않음')}
 console.log('5) 목표 주식비율(simulateTargets): 0%→50% 는 50% 매수, 100%→50% 는 50% 매도, 마지막 신호만 따름, 같은 날 겹치면 뒤 이벤트 우선');
 {const n=14,px=Array.from({length:n},(_,i)=>100),ds=px.map((_,i)=>'2020-03-'+String(i+2).padStart(2,'0')),fl=(...d)=>px.map((_,i)=>d.includes(i));
  const run=(init,evs,py)=>E.simulateTargets(ds,px,py||null,evs,{delay:1,init,cashRate:0,tax:0,fee:0});

@@ -240,6 +240,18 @@ function interestFactors(dates, rate) {
   for (let i = 1; i < dates.length; i++) g.push(Math.pow(1 + dr, (new Date(dates[i]) - new Date(dates[i - 1])) / 864e5));
   return g;
 }
+// ---- 레버리지 ETF 상장 전 추정 시세 ----
+// real: 실제 시세 [[날짜,종가,시가]], base: 기초 종목 [[날짜,종가]], rate: 단기금리 [[날짜,연 %]], lev: 배율.
+// 하루 수익률 = 배율 × 기초 수익률 − ((배율−1) × (단기금리 + 0.5%p) + 운용보수 0.95%) × 경과일/365. 첫 실제 종가에서 거꾸로 이어 붙인다. 시가는 null(종가 체결).
+function synthRows(real, base, rate, lev) {
+  if (!real.length) return real;
+  const t0 = real[0][0], b = base.filter(r => r[0] <= t0 && r[1] > 0), out = []; if (b.length < 2 || b[b.length - 1][0] !== t0) return real;
+  const ir = []; let k = 0, v = rate.length ? rate[0][1] : 3;
+  for (const r of b) { while (k < rate.length && rate[k][0] <= r[0]) v = rate[k++][1]; ir.push(Math.min(20, Math.max(0, v)) / 100); }
+  let p = real[0][1];
+  for (let i = b.length - 1; i > 0; i--) { const dy = (new Date(b[i][0]) - new Date(b[i - 1][0])) / 864e5, r = lev * (b[i][1] / b[i - 1][1] - 1) - ((lev - 1) * (ir[i] + .005) + .0095) * dy / 365; p /= Math.max(.01, 1 + r); out.push([b[i - 1][0], p, null]); }
+  return out.reverse().concat(real);
+}
 const yearsOf = dates => (new Date(dates[dates.length - 1]) - new Date(dates[0])) / 31557600000;
 // 연도별 수익률 없이 핵심 지표만 빠르게 계산 (stats와 같은 값)
 function statsLite(e, yrs) {
@@ -257,4 +269,4 @@ function statsLite(e, yrs) {
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
-if (typeof module !== 'undefined') module.exports = { simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
+if (typeof module !== 'undefined') module.exports = { synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
