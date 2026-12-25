@@ -38,6 +38,12 @@ object AlertRules {
     /** 마지막 날의 HV 비중조절 상태: target 목표 비중(0~1), changed 마지막 날에 주문이 나는지, rule 그 주문을 낸 규칙(HV 때문이면 null). */
     data class HvState(val target: Double, val changed: Boolean, val rule: Hit?, val hv: Double, val scale: Double)
 
+    /** 고점 대비 하락 차단. sell·back 은 양수 소수(0.15 = 고점보다 15% 아래). init·start 는 HvCfg 와 같다. */
+    data class PkCfg(val n: Int, val sell: Double, val back: Double, val init: Double, val start: String)
+
+    /** 마지막 날의 차단 상태. base 는 차단이 없을 때의 목표 비중, target 은 changed 일 때 낼 주문의 목표. */
+    data class PkState(val blocked: Boolean, val prevBlocked: Boolean, val base: Double, val target: Double, val changed: Boolean, val drop: Double, val peak: Double)
+
     data class Hit(
         val label: String,
         val k: Int,
@@ -110,8 +116,40 @@ object AlertRules {
     }
 
     /** 규칙·HV 비중조절 계산에 필요한 시세 일수(엔진 ruleNeed 와 동일). */
-    fun need(rules: List<Rule>, hv: HvCfg?): Int =
-        max(rules.maxOfOrNull { if (it.ty == "ma") it.n else it.n + 1 } ?: 0, if (hv != null) hv.n + 1 else 0)
+    fun need(rules: List<Rule>, hv: HvCfg?, pk: PkCfg? = null): Int =
+        maxOf(rules.maxOfOrNull { if (it.ty == "ma") it.n else it.n + 1 } ?: 0, if (hv != null) hv.n + 1 else 0, pk?.n ?: 0)
+
+    /** 최근 n일(당일 포함) 종가의 최고값. 자료가 모자라면 NaN. */
+    fun peak(px: DoubleArray, i: Int, n: Int): Double {
+        if (i < n - 1) return Double.NaN
+        var m = 0.0
+        for (j in i - n + 1..i) if (px[j] > m) m = px[j]
+        return if (m > 0.0 && px[i] > 0.0) m else Double.NaN
+    }
+
+    /** 고점 대비 하락 차단 상태를 백테스트 시작일부터 이어 계산한다 (엔진 peakBlock + peakEvents 와 동일). */
+    fun peakState(dates: Array<String>, px: DoubleArray, sorted: List<Rule>, hv: HvCfg?, pk: PkCfg, dflt: Int): PkState {
+        val last = px.size - 1
+        val needN = need(sorted, hv, pk)
+        val hvBase = if (hv != null) DoubleArray(px.size) { hv.init } else null
+        if (hv != null && hvBase != null) hvState(dates, px, sorted, hv, dflt, needN) { i, w -> hvBase[i] = w }
+        var b = false; var pb = false; var base = pk.init; var cur = pk.init
+        var changed = false; var hi = Double.NaN; var dd = Double.NaN
+        for (i in max(0, needN - 1)..last) {
+            if (dates[i] < pk.start) continue
+            hi = peak(px, i, pk.n)
+            dd = px[i] / hi - 1.0
+            pb = b
+            if (dd <= -pk.sell + 1e-12) b = true else if (dd >= -pk.back - 1e-12) b = false
+            var hit = false
+            if (hvBase != null) { hit = hvBase[i] != base; base = hvBase[i] }
+            else for (r in sorted) hitAt(px, i, r, dflt, "")?.let { base = it.targetPct / 100.0; hit = true }
+            changed = false
+            if (!b && !pb) { if (hit) cur = base }
+            else { val w = if (b) 0.0 else base; if (w != cur) { cur = w; changed = true } }
+        }
+        return PkState(b, pb, base, cur, changed, dd, hi)
+    }
 
     /** ROC(n) = 오늘 ÷ n거래일 전 − 1. 값이 없으면 NaN. */
     fun roc(px: DoubleArray, i: Int, n: Int): Double = if (i >= n) px[i] / px[i - n] - 1.0 else Double.NaN
@@ -169,7 +207,7 @@ object AlertRules {
     }
 
     /** 백테스트 시작일부터 마지막 날까지 목표 비중을 이어 계산한다 (엔진 hvEvents 와 동일). */
-    fun hvState(dates: Array<String>, px: DoubleArray, sorted: List<Rule>, h: HvCfg, dflt: Int): HvState {
+    fun hvState(dates: Array<String>, px: DoubleArray, sorted: List<Rule>, h: HvCfg, dflt: Int, needN: Int = need(sorted, h), onDay: ((Int, Double) -> Unit)? = null): HvState {
         val last = px.size - 1
         var base = h.init
         var cur = h.init
@@ -177,7 +215,7 @@ object AlertRules {
         var by: Hit? = null
         var v = Double.NaN
         var sc = 1.0
-        for (i in max(0, need(sorted, h) - 1)..last) {
+        for (i in max(0, needN - 1)..last) {
             if (dates[i] < h.start) continue
             var e: Hit? = null
             for (r in sorted) hitAt(px, i, r, dflt, "")?.let { e = it }
@@ -188,6 +226,7 @@ object AlertRules {
             changed = w != cur && (w == 0.0 || w == 1.0 || abs(w - cur) >= h.step - 1e-9)
             by = if (changed) e else null
             if (changed) cur = w
+            onDay?.invoke(i, cur)
         }
         return HvState(cur, changed, by, v, sc)
     }
@@ -223,7 +262,34 @@ object AlertRules {
         px: DoubleArray,
         rules: List<Rule>,
         defaultDelay: Int,
-        hvCfg: HvCfg? = null
+        hvCfg: HvCfg? = null,
+        pkCfg: PkCfg? = null
+    ): SignalResult {
+        val r0 = evaluateRules(dates, px, rules, defaultDelay, hvCfg, need(rules, hvCfg, pkCfg))
+        if (pkCfg == null) return r0
+        val dflt = max(1, defaultDelay)
+        val s = peakState(dates, px, sortRules(rules), hvCfg, pkCfg, dflt)
+        val c = px[px.size - 1]
+        val st = if (!s.peak.isFinite()) "데이터 부족"
+            else "종가 ${f2(c)} · ${pkCfg.n}일 고점 ${f2(s.peak)} 대비 ${f1(s.drop * 100.0)}%"
+        val head = "• 고점 대비 하락 차단: ${if (s.blocked) "차단 중" else "정상"} (매도 -${fmtPct(pkCfg.sell * 100)} · 복귀 -${fmtPct(pkCfg.back * 100)})\n   $st"
+        if (!s.blocked && !s.prevBlocked) return r0.copy(details = r0.details + head)
+        val tag = if (s.blocked) "[차단 중이라 체결 안 함]" else "[복귀 비중에 반영]"
+        val ds = r0.details.map { it.replace("[최종]", tag).replace("📊 현재 목표 비중", "📊 차단이 없을 때 목표 비중") }
+        val win = if (!s.changed) null
+            else if (s.blocked) Hit("고점 대비 ${fmtPct(pkCfg.sell * 100)} 이상 하락", 0, 0.0, dflt, "종가", st, "pkout")
+            else Hit("고점 대비 ${fmtPct(pkCfg.back * 100)} 이내로 회복", 0, s.target * 100.0, dflt, "종가", st, "pkin")
+        val base = if (s.blocked) listOf("• 복귀할 때 적용할 규칙 비중 ${fmtPct(s.base * 100)}") else emptyList()
+        return SignalResult(win, emptyList(), listOf(head) + base + ds)
+    }
+
+    private fun evaluateRules(
+        dates: Array<String>,
+        px: DoubleArray,
+        rules: List<Rule>,
+        defaultDelay: Int,
+        hvCfg: HvCfg?,
+        needN: Int
     ): SignalResult {
         val dflt = max(1, defaultDelay)
         val sorted = sortRules(rules)
@@ -260,7 +326,7 @@ object AlertRules {
         }
 
         if (hvCfg != null) {
-            val s = hvState(dates, px, sorted, hvCfg, dflt)
+            val s = hvState(dates, px, sorted, hvCfg, dflt, needN)
             val pct = s.target * 100.0
             val line = "HV${hvCfg.n} ${f1(s.hv * 100.0)}% · 배수 ${f1(s.scale * 100.0)}%"
             val by = s.rule
@@ -288,7 +354,9 @@ object AlertRules {
     }
 
     fun formatTitle(trd: String, result: SignalResult): String =
-        if (result.winner != null) "🔔 $trd 주식 비중 ${fmtPct(result.winner.targetPct)} 신호" else "$trd 신호 없음"
+        if (result.winner?.direction == "pkout") "🔔 $trd 전량 매도 신호 (고점 대비 하락)"
+        else if (result.winner?.direction == "pkin") "🔔 $trd 주식 비중 ${fmtPct(result.winner.targetPct)} 복귀 신호"
+        else if (result.winner != null) "🔔 $trd 주식 비중 ${fmtPct(result.winner.targetPct)} 신호" else "$trd 신호 없음"
 
     fun formatBody(
         sig: String,
@@ -300,7 +368,7 @@ object AlertRules {
         val sb = StringBuilder()
         val winner = result.winner
         if (winner != null) {
-            val icon = if (winner.direction == "dn") "📉" else "📈"
+            val icon = if (winner.direction == "dn" || winner.direction == "pkout") "📉" else "📈"
             sb.append("[최종 신호] $icon ${winner.label} → 주식 비중 ${fmtPct(winner.targetPct)} · ${winner.delay}거래일 뒤 ${winner.fill} 체결")
             for (sup in result.suppressed) {
                 val sIcon = if (sup.direction == "dn") "📉" else "📈"

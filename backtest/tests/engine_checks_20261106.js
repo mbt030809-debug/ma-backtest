@@ -200,4 +200,63 @@ console.log('8) 미납 세금 이월·0원 T 행 방지·0/음수 통계 가드 
    ok(fin(s1)&&fin(s2),'stats/statsLite 유한값',c);
    if(c.wantCg!==null)ok(s1.cagr===c.wantCg&&s2.cagr===c.wantCg,'cagr 기대값 일치',{c,s1:s1.cagr,s2:s2.cagr});
    ok(close(s1.tot,s2.tot,1e-12)&&close(s1.mdd,s2.mdd,1e-12)&&close(s1.cagr,s2.cagr,1e-12)&&close(s1.sh,s2.sh,1e-12)&&close(s1.ca,s2.ca,1e-12),'stats와 statsLite 일치',c)}}}
+console.log('9) 고점 대비 하락 차단(peakDrop·peakBlock·peakEvents) — 독립 구현과 일치');
+{const tl=(evs,i)=>{let r=null;for(const e of evs)if(e.f[i])r=e.q?e.q[i]:e;return r}; // 그날의 마지막(이기는) 주문
+ const S0=a=>JSON.stringify(a);
+ // (1) 무작위: 규칙 지연·시가, HV 켬/끔, 초기 비율 0·50·100%, 빠진 종가, 매매일이 신호일보다 적은 경우를 날짜별 단순 구현과 비교
+ {let sw=0,ords=0,hvN=0,skip=0,gaps=0;for(let t=0;t<480;t++){const N=150+Math.floor(rnd()*350);let a=100,b=50;const px=[],xs=[];
+   for(let i=0;i<N;i++){a*=1+(rnd()-.485)*(i%120<70?.03:.08);b*=1+(rnd()-.49)*.06;px.push(t%5===0&&rnd()<.03?(rnd()<.5?NaN:0):a);xs.push(b)}
+   const n=2+Math.floor(rnd()*60),sell=.05+rnd()*.2,back=t%7===0?0:sell*rnd()*.95,p={n,sell,back},init=[0,.5,1][t%3],hv=t%2===1?{n:10,vol:.4,lev:2}:null;
+   const R=[];for(let k=0;k<t%4;k++){const ty=['ma','roc','hv'][Math.floor(rnd()*3)],m=3+Math.floor(rnd()*30);R.push([E.ruleFlags(px,{ty,n:m,th:.4}),k+1])}
+   const from=Math.floor(rnd()*70),pos=[];for(let i=from;i<N;i++)if(i===from||t%4!==0||rnd()>.05)pos.push(i);gaps+=N-from-pos.length;
+   let evs=[];for(const [c,rk] of R)for(const dir of ['up','dn']){const T=[0,.25,.5,1][Math.floor(rnd()*4)];evs.push({f:pos.map(i=>c[dir][i]),t:T,d:rnd()<.4?null:1+Math.floor(rnd()*4),fill:rnd()<.5?'o':'c',label:'규칙'+rk+dir+' → '+T*100+'%',rk,dir})}
+   if(hv){const sc=E.hvScale(px,hv);evs=E.hvEvents(evs,pos.map(i=>sc[i]),init,.2);hvN++}
+   // 단순 구현: 하락률과 상태
+   const st=Array(N).fill(false),dr=Array(N).fill(NaN);let on=false;for(let i=0;i<N;i++){if(i+1>=n&&px[i]>0){const win=px.slice(i+1-n,i+1).filter(v=>v>0);dr[i]=px[i]/Math.max(...win)-1}
+    if(i<from)continue;if(!on&&dr[i]<=-sell)on=true;else if(on&&dr[i]>=-back-1e-12)on=false;st[i]=on}
+   const D=E.peakDrop(px,n),B=E.peakBlock(px,p,from);
+   ok(D.length===N&&D.every((v,i)=>Number.isNaN(dr[i])?Number.isNaN(v):close(v,dr[i],1e-12)&&v<=0),'peakDrop 이 독립 구현과 다름',{t,n});
+   ok(S0(B)===S0(st),'peakBlock 이 독립 구현과 다름',{t,n,sell,back});
+   const blk=pos.map(i=>B[i]),before=S0(evs),O=E.peakEvents(evs,blk,init,p);ok(S0(evs)===before,'peakEvents 가 입력 이벤트를 바꾸지 않음',{t});
+   // 단순 구현: 날마다 낼 주문 하나
+   let want=init,last=init,prev=false,good=true;const day=[];for(let i=0;i<pos.length;i++){const e=tl(evs,i),now=st[pos[i]];if(e)want=e.t;let od=null;
+     if(!now&&!prev){if(e){od={t:e.t,d:e.d,fill:e.fill,label:e.label,rk:e.rk,dir:e.dir};last=e.t}}
+     else{if(e)skip++;const g=now?0:want;if(g!==last){last=g;od={t:g,d:null,fill:'c',dir:'pk',rk:0};ords++}}
+     if(now!==prev)sw++;prev=now;day.push(od);const x=tl(O,i);
+     if(!od!==!x||(od&&(x.t!==od.t||(x.d??null)!==(od.d??null)||x.fill!==od.fill||x.dir!==od.dir||x.rk!==od.rk||(od.dir==='pk'?!x.label.startsWith(now?'고점 대비 '+ +(sell*100).toFixed(2)+'% 하락 → 0%':'고점 대비 '+ +(back*100).toFixed(2)+'% 이내 회복 → '+ +(od.t*100).toFixed(2)+'%'):x.label!==od.label))))good=false}
+   ok(good,'peakEvents 의 날짜별 주문이 독립 구현과 다름',{t,n,init});ok(O.now===last&&O.blocked===prev,'now·blocked 가 마지막 날 상태와 다름',{t,now:O.now,last});
+   const ds=mkDates(N),dd=pos.map(i=>ds[i]),x=pos.map(i=>xs[i]),y=t%3?null:x.map((v,i)=>50+i*.01),oo={delay:1+t%2,init,cashRate:.02,tax:.22,fee:.001,ox:x.map(v=>v*.99),oy:y||undefined};
+   const E2=day.map((od,i)=>od&&{...od,f:pos.map((_,j)=>j===i)}).filter(Boolean),A=E.simulateTargets(dd,x,y,O,oo),C=E.simulateTargets(dd,x,y,E2,oo);
+   ok(S0(A.eq)===S0(C.eq)&&S0(A.w)===S0(C.w)&&A.trades===C.trades,'차단 이벤트의 체결 결과가 독립 구현과 다름',{t})}
+  ok(sw>=100&&ords>=100&&hvN>=100&&skip>=100&&gaps>=100,'전환·주문이 충분해야 검사가 의미 있음',{sw,ords,hvN,skip,gaps});console.log('   전환',sw,'회, 차단·복귀 주문',ords,'건, 차단 때문에 내지 않은 규칙 신호',skip,'건')}
+ // (2) 한 번도 차단되지 않으면 원래 이벤트와 결과가 같음  (3) 뒤쪽 시세를 잘라도 앞의 상태가 같음
+ for(let t=0;t<120;t++){const N=200+Math.floor(rnd()*200),ds=mkDates(N);let a=100;const px=ds.map(()=>a*=1+(rnd()-.49)*.06),init=[0,.5,1][t%3],p={n:20+t%40,sell:.1,back:.05};
+  const c=E.ruleFlags(px,{ty:'ma',n:5+t%20});let evs=[{f:c.up,t:1,d:1+t%3,fill:'o',label:'규칙1↑ → 100% (시가)',rk:1,dir:'up'},{f:c.dn,t:0,d:null,fill:'c',label:'규칙1↓ → 0% (종가)',rk:1,dir:'dn'}];if(t%2)evs=E.hvEvents(evs,E.hvScale(px,{n:10,vol:.3,lev:2}),init,.2);
+  const o={delay:1,init,cashRate:.02,tax:.22,fee:.001,ox:px.map(v=>v*1.01),sigs:true},O=E.peakEvents(evs,px.map(()=>false),init,p);
+  ok(S0(E.simulateTargets(ds,px,null,O,o))===S0(E.simulateTargets(ds,px,null,evs,o))&&O.blocked===false,'차단이 없으면 결과와 신호 기록이 원래와 같음',{t});
+  const k=Math.floor(N*.7),f=t%50;ok(S0(E.peakBlock(px.slice(0,k),p,f))===S0(E.peakBlock(px,p,f).slice(0,k)),'시세를 70%에서 잘라도 앞의 차단 상태가 같음(미래 자료 없음)',{t})}
+ const P={n:3,sell:.15,back:.075},bl=(px,from=0,p=P)=>E.peakBlock(px,p,from).map(Number).join('');
+ // (4) 경계값
+ ok(bl([100,100,100,85])==='0001','고점 100, 종가 85 는 차단');ok(bl([100,100,100,85.01])==='0000','85.01 은 차단 안 됨');
+ const P5={...P,n:5};ok(bl([100,100,100,100,100,85,92.5],0,P5)==='0000010','92.5 는 해제');ok(bl([100,100,100,100,100,85,92.49],0,P5)==='0000011','92.49 는 해제 안 됨');
+ {let same=true;for(let k=0;k<1000;k++){const H=1+rnd()*500,s=Math.round(2+rnd()*60)/200,b=s/2;if(bl([H,H,H,H,H,H*(1-s),H*(1-b)],0,{n:5,sell:s,back:b})!=='0000010')same=false}ok(same,'소수 오차가 있어도 경계값을 포함')}
+ ok(bl([100,100,100,85,99.9,100],0,{n:5,sell:.15,back:0})==='000000'&&bl([100,100,100,100,100,85,99.9,100],0,{n:5,sell:.15,back:0})==='00000110','복귀 기준 0%는 새 고점에서만 해제');
+ // (5) 준비 기간·빠진 종가·첫날
+ ok(bl([100,50,50,50])==='0010'&&bl([100,50,50,50],0,{...P,n:4})==='0001'&&bl([100,50,50,50],0,{...P,n:5})==='0000','n번째 종가부터 판정하고, 고점이 창 밖으로 나가면 해제');
+ ok(E.peakDrop([100,50],3).every(Number.isNaN)&&bl([100,50])==='00','종가가 n개 모이기 전에는 NaN 이고 차단하지 않음');
+ ok(bl([100,100,100,100,100,80,NaN,0,82,95],0,P5)==='0000011110'&&bl([100,100,100,100,100,NaN,0,90],0,P5)==='00000000','종가가 없거나 0 이면 전날 상태 유지');
+ ok(bl([100,100,100,80,81],3,P5)==='00001'&&bl([100,100,100,100,100,80,88,88],6,P5)==='00000000','시작일 전의 차단은 이어받지 않음(첫날 정상)');
+ {const px=[100,100,100,100,100,80,80,80],p5=P5,blk=E.peakBlock(px,p5,5).slice(5),O=E.peakEvents([],blk,1,p5),ds=mkDates(3),r=E.simulateTargets(ds,[10,10,10],null,O,{delay:1,init:1,cashRate:0,tax:0,fee:0,sigs:true});
+  ok(blk[0]&&O.length===1&&O[0].f[0]&&r.sigs[0].si===0&&r.sigs[0].day===1&&r.sigs[0].did==='S'&&r.w[1]===0,'첫날 이미 -20%면 첫날 매도 신호, 지연 뒤 체결',r.sigs)}
+ {const O=E.peakEvents([],[false,true,true,false],0,P);ok(O[0].f.every(v=>!v)&&O.now===0,'초기 비율 0%이고 규칙이 없으면 주문 없음')}
+ // (6) 대기 주문 (7) 방어 ETF
+ const ds=mkDates(10,'2020-03-02'),fl=(...a)=>ds.map((_,i)=>a.includes(i)),c100=ds.map(()=>100),blk=(a,b)=>ds.map((_,i)=>i>=a&&i<b),oo={delay:1,init:1,cashRate:0,tax:0,fee:0,sigs:true};
+ {const ev=[{f:fl(2),t:1,d:3,fill:'c',label:'규칙1↑',rk:1,dir:'up'}],O=E.peakEvents(ev,blk(4,9),.5,P),r=E.simulateTargets(ds,c100,null,O,{...oo,init:.5});
+  ok(r.sigs[0].st==='c'&&r.sigs[1].dir==='pk'&&r.sigs[1].did==='S'&&r.w[5]===0&&!r.list.some(x=>x.rule==='규칙1↑'),'대기 중인 규칙 매수를 차단 주문이 대체',r.sigs)}
+ {const O=E.peakEvents([],blk(3,4),1,P),r=E.simulateTargets(ds,c100,null,O,{...oo,delay:2});
+  ok(r.sigs.length===2&&r.sigs[0].st==='c'&&r.sigs[1].t===1&&r.list.length===1&&r.w.every(v=>v===1),'차단 매도 체결 전에 회복하면 거래 없음',r.sigs)}
+ {const ev=[{f:fl(4),t:.5,d:3,fill:'o',label:'규칙1↓',rk:1,dir:'dn'}],O=E.peakEvents(ev,blk(3,6),1,P),r=E.simulateTargets(ds,c100,null,O,{...oo,ox:ds.map(()=>90)}),b=r.sigs[1];
+  ok(r.sigs.length===2&&b.si===6&&b.day===7&&b.t===.5&&b.fill==='c'&&b.px===100&&b.label==='고점 대비 7.5% 이내 회복 → 50% (종가)'&&r.sigs[0].label==='고점 대비 15% 하락 → 0% (종가)','차단 중 규칙 신호는 목표만 바꾸고 복귀는 기본 지연·종가',r.sigs)}
+ {const O=E.peakEvents([],blk(3,6),1,P),r=E.simulateTargets(ds,c100,ds.map(()=>50),O,oo),q=r.list.filter(x=>x.si>0).map(x=>x.i+x.side+x.asset).join();
+  ok(q==='4SX,4BY,7SY,7BX'&&r.w[5]===0&&close(r.w[7],1,1e-12),'방어 ETF: 차단 매도 → ETF 매수, 복귀 → ETF 매도·주식 매수',q)}}
 console.log(bad?`\n실패 ${bad} / 검사 ${checks}`:`\n모든 엔진 검사 통과 (${checks}개 조건 + 퍼즈)`);process.exit(bad?1:0);

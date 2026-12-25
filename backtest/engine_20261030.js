@@ -190,6 +190,33 @@ function hvEvents(evs, scale, init, step) {
   }
   const out = [{ f, q, fill: evs.some(e => e.fill === 'o') ? 'o' : 'c' }]; out.now = cur; return out;
 }
+// ---- 고점 대비 하락 차단 ----
+// 하락률 = 오늘 종가 ÷ 최근 n거래일(오늘 포함) 종가의 최고값 − 1. 종가가 n개 모이기 전이거나 값이 없으면 NaN.
+function peakDrop(px, n) {
+  return px.map((v, i) => { if (i < n - 1 || !(v > 0)) return NaN; let m = 0; for (let j = i - n + 1; j <= i; j++) if (px[j] > m) m = px[j]; return v / m - 1; });
+}
+// 날마다 차단 중인지. from(백테스트 첫날)부터 '정상'으로 시작한다. 하락률 ≤ −sell 이면 차단, ≥ −back 이면 해제, 그 사이나 NaN 이면 전날 상태 유지.
+// p = { n, sell, back } (0.15 = 15%)
+function peakBlock(px, p, from) {
+  const d = peakDrop(px, p.n), o = Array(px.length).fill(false); let b = false;
+  for (let i = Math.max(0, from | 0); i < px.length; i++) { if (d[i] <= -p.sell + 1e-12) b = true; else if (d[i] >= -p.back - 1e-12) b = false; o[i] = b; }
+  return o;
+}
+// 규칙 이벤트(evs, HV 비중조절을 켰으면 hvEvents 결과)에 차단을 씌운다. 차단 중과 바뀐 날에는 규칙 주문을 내지 않고 목표만 기억한다.
+// 차단된 날 0% 주문, 풀린 날 기억한 목표 주문(기본 지연·종가). 이미 그 목표면 주문하지 않는다. 결과 배열의 now = 마지막 목표, blocked = 마지막 날 차단 여부.
+function peakEvents(evs, blk, init, p) {
+  const n = blk.length, f = Array(n).fill(false), q = Array(n), pass = blk.map((b, i) => !b && !(i > 0 && blk[i - 1])), tx = v => +(v * 100).toFixed(2) + '%';
+  let base = init, cur = init;
+  for (let i = 0; i < n; i++) {
+    let hit = false; for (const e of evs) if (e.f[i]) { base = e.q ? e.q[i].t : e.t; hit = true; }
+    if (pass[i]) { if (hit) cur = base; continue; }
+    const w = blk[i] ? 0 : base; if (w === cur) continue;
+    cur = w; f[i] = true;
+    q[i] = { t: w, d: null, fill: 'c', rk: 0, dir: 'pk', label: blk[i] ? `고점 대비 ${tx(p.sell)} 하락 → 0% (종가)` : `고점 대비 ${tx(p.back)} 이내 회복 → ${tx(w)} (종가)` };
+  }
+  const out = evs.map(e => ({ ...e, f: e.f.map((v, i) => v && pass[i]) })); out.push({ f, q, fill: 'c' });
+  out.now = cur; out.blocked = n > 0 && blk[n - 1]; return out;
+}
 // 달력일 365일 복리 이자 계수 (스윕에서 한 번만 계산해 재사용)
 function interestFactors(dates, rate) {
   const dr = Math.pow(1 + (rate || 0), 1 / 365) - 1, g = [1];
@@ -213,4 +240,4 @@ function statsLite(e, yrs) {
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
-if (typeof module !== 'undefined') module.exports = { simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
+if (typeof module !== 'undefined') module.exports = { simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };

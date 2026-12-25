@@ -187,6 +187,43 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     p.ev("RULES[0].ty='hv';RULES[0].th=''"); await p.ev('run()'); ok(/기준값/.test(p.el('err').textContent), 'HV 기준값이 비면 안내', p.el('err').textContent);
   }
 
+  console.log('4-3) 고점 대비 하락 차단: run = sweep = prepScan, 표시, 저장, 결과 비교값');
+  {
+    const PK = { pkon: true, pkn: '60', pks: '15', pkb: '7.5' }, MA = [{ on: true, n: 40, up: '100', dn: '0' }], MAO = [{ on: true, n: 40, up: '100', dn: '50', fu: 'o', dd: '2' }, { on: true, ty: 'roc', n: 120, up: '70', dn: '' }];
+    const cases = { '차단': [{ rules: [{ on: true, n: 120, up: '100', dn: '' }], ...PK }], '이평선 + HV 비중조절 + 차단(시가·지연)': [{ rules: MAO, hvon: true, hvt: '150', hvn: '5', hvl: '3', hvs: '10', ...PK }, 1] };
+    for (const [nm, c] of Object.entries(cases)) {
+      const p = fresh({ settings: c[0] }); await p.ready(); const r = await three(p, 'GLD'); ok(r.same, nm + ': 세 경로가 같음', r); p.el('alt').value = ''; await p.ev('run()');
+      const T = p.ev('_last[2].trades.map(t=>t.rule)'), box = p.el('sigBox').innerHTML, lg = p.el('lg').innerHTML;
+      ok(!p.el('err').textContent && T.filter(t => t === '고점 대비 15% 하락 → 0% (종가)').length > 3 && T.filter(t => /^고점 대비 7\.5% 이내 회복 → \d+(\.\d+)?% \(종가\)$/.test(t)).length > 3, nm + ': 차단 매도와 복귀 체결이 있음', T.slice(0, 8));
+      ok(/<div class="sg"><b>고점 대비 -?\d+\.\d%<\/b> · (차단 중 \(주식 0%\)|정상)<\/div>/.test(box) && !!c[1] === /오늘 목표 비중 \d+%/.test(box), nm + ': 신호 상자에 차단 상태', box.slice(0, 300));
+      ok(/data-k="mk:RP"[^>]*><b[^>]*--l6[^>]*>■<\/b> 고점 대비 하락 차단</.test(lg) && !!c[1] === /HV 비중조절/.test(lg), nm + ': 범례 이름과 기호', lg);
+      ok(/· 고점 대비 하락 차단 적용/.test(p.el('swerr').textContent) && p.ev('swMeta.pkon') === true, nm + ': 최적값 찾기 안내', p.el('swerr').textContent);
+      p.el('pkon').checked = false; await p.ev('run()'); const off = p.ev('_last[0][0].st'); ok(!near(off.tot, r.a.tot) && !/고점 대비/.test(p.el('sigBox').innerHTML + p.el('lg').innerHTML + p.el('trd2').innerHTML), nm + ': 끄면 결과가 달라지고 표시가 없음', [off.tot, r.a.tot]);
+    }
+    const p = fresh({ settings: { rules: MA } }); await p.ready();
+    p.ev("renderSigs({sigs:[{si:0,day:1,d:1,t:0,label:'고점 대비 15% 하락 → 0% (종가)',fill:'c',st:'x',w0:1},{si:2,day:3,d:1,t:1,label:'고점 대비 7.5% 이내 회복 → 100% (종가)',fill:'c',st:'p'}],trades:[],now:{ind:[],hv:null,pk:{d:-.123,b:true}}},['2026-12-21','2026-12-22','2026-12-23'],[1,0,0])"); let h = p.el('sigBox').innerHTML;
+    ok((h.match(/<b>고점 대비 하락 차단<\/b>/g) || []).length === 2 && !/HV 비중조절/.test(h) && /고점 대비 -12\.3%<\/b> · 차단 중 \(주식 0%\)/.test(h), '신호 상자: 차단 신호를 HV 비중조절로 표시하지 않음', h);
+    ok(/<b>고점 대비 -<\/b> · 정상/.test(p.ev('nowTxt({now:{ind:[],hv:null,pk:{d:NaN,b:false}}})')), '하락률을 계산할 수 없으면 -');
+    // 저장된 결과 비교값: 끈 상태에서는 차단 칸이 영향을 주지 않는다
+    const fp = () => [p.ev('altFp()'), p.ev('baseFp()')], f0 = fp(); p.el('pks').value = '20'; const f1 = fp(); p.el('pkon').checked = true; const f2 = fp(); p.el('pks').value = '15'; const f3 = fp(); p.el('pkon').checked = false; const f4 = fp();
+    ok(f0.every((x, i) => x === f1[i] && x === f4[i] && !/pk/.test(x)), '끈 상태: 값을 바꿔도 비교값이 같음', [f0, f1]); ok(f2.every((x, i) => x !== f0[i] && x !== f3[i]) && f3.every((x, i) => x !== f0[i]), '켜거나 켠 상태에서 값을 바꾸면 비교값이 달라짐', [f2, f3]);
+    p.ev('syncCtx()'); const c0 = p.el('ctx').innerHTML, h0 = p.el('sw4hint').textContent; p.el('pkon').checked = true; p.ev('syncCtx()'); ok(!/차단/.test(c0) && / \/ 고점 대비 -15%\/-7\.5% 차단\(252일\)/.test(p.el('ctx').innerHTML) && /켜면 적용/.test(h0) && /사용 중/.test(p.el('sw4hint').textContent), '설정 요약과 최적값 찾기 안내', p.el('ctx').innerHTML);
+    // 잘못된 값: 세 경로 모두 같은 문구
+    for (const [id, v, re] of [['pkn', '1', /고점 기간은 2 이상의 정수/], ['pkn', '', /고점 기간은 2 이상의 정수/], ['pkn', '20.5', /고점 기간은 2 이상의 정수/], ['pks', '0', /매도 기준은 0보다 크고 100보다 작아야/], ['pks', '100', /매도 기준은 0보다 크고 100보다 작아야/], ['pks', '', /매도 기준은 0보다 크고/], ['pkb', '15', /복귀 기준은 0 이상이고 매도 기준보다 작아야/], ['pkb', '-1', /복귀 기준은 0 이상이고/], ['pkb', '', /복귀 기준은 0 이상이고/]]) {
+      const o = p.el(id).value; p.el(id).value = v; await p.ev('run()'); const a = p.el('err').textContent; await p.ev('sweep()'); const b = p.el('swerr').textContent; await p.ev('altScan()'); const c = p.el('recmsg').textContent; p.el(id).value = o;
+      ok([a, b, c].every(x => /^고점 대비 하락 차단: /.test(x) && re.test(x)), `${id}=${v || '빈 칸'}: 세 경로에서 안내`, [a, b, c]);
+    }
+    p.el('pkb').value = '0'; await p.ev('run()'); ok(!p.el('err').textContent, '복귀 기준 0%는 허용', p.el('err').textContent);
+    // 저장 후 다시 열기, pkon 이 없는 옛 설정
+    p.el('pkn').value = '100'; p.el('pks').value = '12'; p.el('pkb').value = '5'; p.ev('save()'); const q = open({ M: p.M, now: '2026-12-23T22:00:00Z', ls: p.ls, idb: p.idb }); await sleep(60); ok(q.el('pkon').checked && ['pkn', 'pks', 'pkb'].map(i => q.el(i).value).join() === '100,12,5', '다시 열어도 유지');
+    const z = fresh({ settings: { rules: MA } }); await z.ready(); ok(!z.el('pkon').checked && ['pkn', 'pks', 'pkb'].map(i => z.el(i).value).join() === '252,15,7.5' && z.ev('pkCfg()') === null, '옛 설정: 꺼짐과 기본값');
+    // 고점 기간이 준비 일수에 들어간다
+    z.el('pkon').checked = true; ok(z.ev('needDays()') === 252, '고점 기간만큼 준비 일수를 확보', z.ev('needDays()')); z.el('pkon').checked = false; ok(z.ev('needDays()') === 40, '끄면 준비 일수가 그대로', z.ev('needDays()'));
+    // 매도 안 하는 조합 제외: 차단이 있으면 모든 조합이 팔 수 있다
+    { const w = fresh({ settings: { rules: [{ on: true, n: 40, up: '100', dn: '', na: '40', nb: '60', nc: '20' }], nohold: true, ...PK } }); await w.ready(); await w.ev('sweep()'); await until(() => /^완료/.test(w.el('swinfo').textContent) || /없어/.test(w.el('swerr').textContent), '차단 + 제외'); ok(/^완료/.test(w.el('swinfo').textContent) && w.ev('_swrows.length') === 2, '차단을 켜면 하향 신호가 없는 조합도 제외하지 않음', w.el('swerr').textContent);
+      w.ev('applyRow(_swrows[0])'); await w.ev('runP'); ok(near(w.ev('_last[0][0].st.tot'), w.ev('_swrows[0].tot')), '차단: 행 적용 = 일반 실행'); }
+  }
+
   console.log('5) 미납 세금 표시');
   {
     const p = fresh(); await p.ready();
@@ -222,6 +259,12 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     no(() => { p.el('hvt').value = ''; }, /HV 비중조절/, 'HV 비중조절 값이 비면 저장하지 않음'); p.el('hvt').value = '50';
     no(() => p.ev("RULES[0].n='20.5'"), /정수/, '이평 기간이 정수가 아니면 저장하지 않음');
     p.el('alOn').checked = false; p.sent.length = 0; p.ev('alPush()'); ok(p.sent.length === 1 && JSON.parse(p.sent[0]).on === false, '알림 끄기는 입력 오류가 있어도 전달됨');
+    { // 고점 대비 하락 차단: 끄면 JSON 글자가 그대로, 켜면 hv 뒤에 pk 가 붙는다
+      const q = fresh({ android: true, settings: { rules: [{ on: true, n: 144, up: '100', dn: '0' }] } }); await q.ready(); const put = () => { q.sent.length = 0; q.ev('alPush(true)'); return q.sent[0]; }; q.el('alOn').checked = true;
+      const base = '{"v":3,"on":true,"always":false,"sig":"QQQ","trd":"TECL","alt":"","delay":1,"rules":[{"k":1,"ty":"ma","n":144,"th":0.25,"up":100,"dn":0,"du":0,"dd":0,"fu":"c","fd":"c"}]', off = put(); ok(off === base + '}' && !('pk' in JSON.parse(off)), '차단을 끄면 pk 필드가 없고 기존 JSON 과 같음', off);
+      q.el('pks').value = '20'; ok(put() === off, '끈 상태에서 값을 바꿔도 같은 JSON'); q.el('pks').value = '15';
+      q.el('pkon').checked = true; const on = put(); ok(on === base + ',"pk":{"n":252,"sell":0.15,"back":0.075,"init":1,"s":"2014-01-02"}}', '차단을 켜면 pk 필드', on);
+      q.el('hvon').checked = true; const both = JSON.parse(put()); ok(Object.keys(both).slice(-3).join() === 'rules,hv,pk' && both.hv.init === both.pk.init && both.hv.s === both.pk.s, 'HV 와 함께 켜면 hv 뒤에 pk', both); }
   }
 
   console.log('6-2) 규칙을 모두 끄면 알림을 멈추고, 켜면 다시 알린다');
@@ -243,7 +286,12 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     ok(act("$('init').value='0'") === 1 && last().on === false && last().paused === true && /초기 주식 비율이 0%/.test(st()), 'HV 만 켜고 초기 비율이 0%면 신호가 없어 멈춤', [p.sent, st()]); p.el('init').value = '100';
     { // 근거: 규칙 없이 HV 만으로도 엔진이 주문을 낸다(초기 비율 0% 는 없음)
       const ev = w => p.ev(`hvEvents([],[1,.6,.5,1],${w},.2)`)[0].f.filter(Boolean).length; ok(ev(1) === 2 && ev(0) === 0, '엔진: 규칙 없이 HV 만으로 신호 발생, 초기 0%면 없음', [ev(1), ev(0)]); }
-    p.el('hvon').checked = false; ok(act('RULES.length=0') === 1 && last().on === false, '규칙을 모두 삭제해도 멈춤', p.sent);
+    p.el('hvon').checked = false;
+    ok(act("$('pkon').checked=true") === 1 && last().on === true && last().pk.init === 1 && !('hv' in last()) && !last().rules.length && !/멈췄/.test(st()), '고점 대비 하락 차단만 켜면 계속 알림', [p.sent, st()]);
+    ok(act("$('pkb').value='15'") === 0 && /저장하지 않았습니다: 고점 대비 하락 차단: 복귀 기준/.test(st()), '복귀 기준이 매도 기준 이상이면 보내지 않고 이유 표시', [p.sent, st()]); p.el('pkb').value = '7.5';
+    ok(act("$('init').value='0'") === 1 && last().on === false && last().paused === true && /초기 주식 비율이 0%/.test(st()), '차단만 켜고 초기 비율이 0%면 멈춤', [p.sent, st()]); p.el('init').value = '100'; act(''); ok(last().on === true && !('paused' in last()), '초기 비율을 되돌리면 재개', p.sent); p.el('pkon').checked = false; act('');
+    ok(act('RULES[0].on=true') === 1 && last().on === true, '규칙을 켜면 재개', p.sent); act('RULES[0].on=false'); p.ev('alLast=null');
+    ok(act('RULES.length=0') === 1 && last().on === false, '규칙을 모두 삭제해도 멈춤', p.sent);
     { const r = reopen(); await sleep(60); ok(r.ev('RULES.length') === 0 && r.sent.length === 1 && JSON.parse(r.sent[0]).on === false, '모두 삭제한 뒤 다시 열어도 기본 규칙으로 알리지 않음', r.sent); }
   }
 

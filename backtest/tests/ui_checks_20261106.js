@@ -64,6 +64,19 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
   await p.fill('#alt','');await p.selectOption('#rulesBox [data-k="0"] [data-f="ty"]','roc');{const r=await p.evaluate(()=>({...RULES[0]}));ok(r.ty==='roc'&&r.n===252&&r.up==='100'&&r.dn==='0','카드에서 ROC 를 고르면 252일 기본값',r)}
   await p.evaluate(()=>{RULES[0].na=RULES[0].nb='';RULES[1].on=false;renderRules();save()});await cmpSweep(p,'ROC + HV 비중조절');ok(await p.evaluate(()=>/오늘 목표 비중 \d+%/.test(document.getElementById('sigBox').innerText)),'오늘 목표 비중 표시');
   await p.selectOption('#rulesBox [data-k="0"] [data-f="ty"]','hv');ok(await p.evaluate(()=>!!document.querySelector('#rulesBox [data-k="0"] [data-f="th"]')),'HV 를 고르면 기준값 칸이 나옴');await p.evaluate(()=>{RULES[0].na=RULES[0].nb='';RULES[0].th='20';renderRules();save()});await cmpSweep(p,'HV 기준 돌파 + HV 비중조절');ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
+ console.log('S) 고점 대비 하락 차단 — 일반 실행 = 스윕 = 스캔, 매도·복귀 체결, 끄면 처음 결과, 행 적용');
+ {const p=await mkPage();await base(p);await single(p,[{n:60,up:'100',dn:'0'},{n:150,up:'100',dn:''}]);await cmpSweep(p,'차단 끔');
+  const snap=()=>p.evaluate(()=>JSON.stringify([window._last[0].map(o=>[o.name,o.e]),window._last[2].trades]));const off=await snap();
+  await p.fill('#pkn','60');await p.fill('#pks','8');await p.fill('#pkb','4');await p.check('#pkon');await cmpSweep(p,'차단 켬');ok(/고점 대비 하락 차단 적용/.test(await p.textContent('#swerr'))&&/사용 중/.test(await p.textContent('#sw4hint')),'최적값 찾기에 차단 적용 안내');
+  await allTr(p);const rl=await p.evaluate(()=>[...document.querySelectorAll('#trd2 tr')].slice(1).map(r=>r.cells[4].textContent));ok(rl.some(x=>/^고점 대비 8% 하락 → 0% \(종가\)/.test(x))&&rl.some(x=>/^고점 대비 4% 이내 회복 → \d/.test(x)),'거래표에 차단 매도와 복귀 문구가 있음',rl.slice(0,10));
+  {const t=await p.evaluate(()=>[document.getElementById('sigBox').innerText,document.getElementById('lg').innerText]);ok(/고점 대비 -?\d+\.\d% · (차단 중|정상)/.test(t[0])&&/■ 고점 대비 하락 차단/.test(t[1])&&!/HV 비중조절/.test(t.join()),'신호 상자의 차단 상태와 범례',t)}
+  ok(await snap()!==off,'켜면 결과가 달라짐');
+  await p.evaluate(()=>{document.querySelector('#defSec details').open=true});await p.fill('#altlist','TLT,GLD,XLV');await p.click('#recbtn');await wf(p,()=>/비교 완료/.test(document.getElementById('recmsg').textContent),90000);await p.waitForTimeout(500);
+  const w=await p.evaluate(async()=>{let m=0,cnt=0;for(const r of window._altData.rows.filter(x=>!x.base)){const x=await run({silent:true,alt:r.sym});cnt++;m=Math.max(m,...['tot','mdd','sh','ca'].map(k=>Math.abs(r.st[k]-x.st[k])/Math.max(1,Math.abs(x.st[k]))))}return{cnt,m}});ok(w.cnt===3&&w.m<1e-12,'차단 사용: 스캔 = 일반 실행',w);
+  await p.uncheck('#pkon');await p.click('#run');await p.waitForTimeout(1500);ok(await snap()===off,'끄고 실행하면 처음 결과와 같음');
+  await p.check('#pkon');await p.evaluate(()=>{Object.assign(RULES[0],{na:'50',nb:'90',nc:'20'});renderSwRules();save()});await p.click('#sw');await wf(p,()=>/완료/.test(document.getElementById('swinfo').textContent),60000);await p.waitForTimeout(500);
+  const top=await p.evaluate(()=>{const r=window._swrows[0];return[r.tot,r.mdd,r.ca,window._swrows.length]});await p.click('#swt tr.swr');await p.waitForTimeout(2000);const run=await p.evaluate(()=>{const o=window._last[0][0];return[o.st.tot,o.st.mdd,o.st.ca]});ok(top[3]===3&&run.every((v,i)=>Math.abs(v-top[i])<1e-12),'결과 행 적용 → 일반 실행과 같은 값',{run,top});
+  await p.fill('#pkb','8');await p.click('#run');await p.waitForTimeout(800);ok(/고점 대비 하락 차단: 복귀 기준/.test(await p.textContent('#err')),'복귀 기준이 매도 기준 이상이면 안내');ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
  console.log('G) HV 비중조절 스윕 — 조합 수·HV조절 열·1위 행 적용 시 일반 실행과 일치');
  {const p=await mkPage();await base(p);await p.fill('#s','2012-01-02');
   await p.evaluate(()=>{RULES[0].na='50';RULES[0].nb='90';RULES[0].nc='20';RULES[1].na='150';RULES[1].nb='250';RULES[1].nc='50';renderSwRules();save()});
@@ -201,6 +214,7 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
   for(const t of ['bt','sw','def','set']){await p.click(`#tabs button[data-t="${t}"]`);await p.waitForTimeout(150);
    bad1.push(...await p.evaluate(t=>{const r=[];if(document.documentElement.scrollWidth>innerWidth)r.push(t+' 가로 넘침 '+document.documentElement.scrollWidth);document.querySelectorAll('.rc').forEach(c=>{if(c.offsetParent&&c.scrollWidth>c.clientWidth+1)r.push(t+' 규칙 카드 넘침')});
     document.querySelectorAll('button,input,select,summary').forEach(e=>{if(!e.offsetParent)return;const b=e.type==='checkbox'?e.closest('label'):e,h=b.getBoundingClientRect().height;if(h<47.5)r.push(`${t} ${e.id||e.dataset.f||e.textContent.slice(0,12)} ${h}`)});return r},t))}
+  {await p.click('#tabs button[data-t="bt"]');const k=await p.evaluate(()=>['pkn','pks','pkb','pkon'].map(i=>{const e=document.getElementById(i),b=(e.type==='checkbox'?e.closest('label'):e).getBoundingClientRect(),c=e.closest('.rc');return!!e.offsetParent&&c.scrollWidth<=c.clientWidth+1&&b.height>=47.5&&b.left>=0&&b.right<=innerWidth}));ok(k.every(Boolean),`${width}px ${colorScheme}: 고점 대비 하락 차단 카드가 넘치지 않고 48px 이상`,k)}
   ok(!bad1.length,`${width}px ${colorScheme}: 넘침 없음·높이 48px 이상`,bad1);
   await p.click('#tabs button[data-t="bt"]');ok(await p.evaluate(()=>{const b=document.querySelector('#sum').closest('.tbl').getBoundingClientRect(),c=document.querySelector('#sum tr').cells;return c[2].getBoundingClientRect().right<=b.right+1}),`${width}px ${colorScheme}: 요약표의 구분·누적·MDD 가 바로 보임`);ok(p.errs.length===0,'JS 오류 없음',p.errs);await cx.close()}
  console.log('R) 실행 뒤 이동 · 비교표 · 히트맵 적용 · 되돌리기');
