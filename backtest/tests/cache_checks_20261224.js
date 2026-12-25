@@ -165,6 +165,26 @@ const fresh = (o = {}) => open({ M: market(), now: '2026-12-23T22:00:00Z', setti
     p.el('altlist').value = 'SHY'; await p.ev('altScan()'); const l = p.ev("liteCover.get('SHY')"); ok(l.rt === '2026-12-22' && l.cu === '2026-12-23' && l.o, '스캔의 메모리 캐시: rt=실제 마지막 봉', { rt: l.rt, cu: l.cu });
   }
 
+  console.log('4-2) 지표 교체(이평선·ROC·HV)와 HV 비중조절: run = sweep = prepScan');
+  {
+    const HVON = { hvon: true, hvt: '150', hvn: '5', hvl: '3', hvs: '20' };
+    const cases = { 'ROC': [{ rules: [{ on: true, ty: 'roc', n: 100, up: '100', dn: '0' }] }], 'HV 기준 돌파': [{ rules: [{ on: true, ty: 'hv', th: '69', n: 20, up: '0', dn: '100' }] }],
+      'ROC + HV 비중조절': [{ rules: [{ on: true, ty: 'roc', n: 100, up: '100', dn: '0' }], ...HVON, hvs: '5' }, 1], '이평선 + ROC + HV 비중조절(시가·지연)': [{ rules: [{ on: true, n: 40, up: '100', dn: '0', fu: 'o', dd: '2' }, { on: true, ty: 'roc', n: 120, up: '70', dn: '' }], ...HVON, hvs: '10' }, 1] };
+    for (const [nm, c] of Object.entries(cases)) {
+      const p = fresh({ settings: c[0] }); await p.ready(); const r = await three(p, 'GLD'); ok(r.same, nm + ': 세 경로가 같음', r); p.el('alt').value = ''; await p.ev('run()');
+      const T = p.ev('_last[2].trades.map(t=>t.rule)'), box = p.el('sigBox').innerHTML; ok(T.length > 3 && !p.el('err').textContent, nm + ': 체결 있음', T.length);
+      ok(!!c[1] === /오늘 목표 비중 \d+%/.test(box) && !!c[1] === T.some(t => /^HV 비중조절 → \d+%/.test(t)), nm + ': 목표 비중·비중조절 체결 표시', box.slice(0, 200)); }
+    const p = fresh({ settings: { en3: true, bt3: '20', rules: [{ on: true, n: 144, up: '100', dn: '0' }] } }); await p.ready();
+    ok(!/바닥/.test(p.el('ctx').innerHTML + p.el('trd2').innerHTML) && p.ev('RULES[0].ty') === 'ma', '바닥 신호가 켜진 옛 설정: 바닥 신호 없이 이평선으로 열림');
+    p.ev("setType(RULES[0],'roc');renderRules()"); let r = p.ev('({...RULES[0]})'); ok(r.ty === 'roc' && r.n === 252 && r.up === '100' && r.dn === '0' && /ROC/.test(p.el('rulesBox').innerHTML), 'ROC 로 교체하면 252일·위 100%·아래 0%', r);
+    p.ev("setType(RULES[0],'hv');renderRules()"); r = p.ev('({...RULES[0]})'); ok(r.n === 20 && r.up === '0' && r.dn === '100' && /data-f="th"/.test(p.el('rulesBox').innerHTML), 'HV 로 교체하면 20일·위 0%·아래 100%·기준값 칸', r);
+    p.ev("setType(RULES[0],'ma')"); ok(p.ev('RULES[0].n') === 144, '이평선으로 되돌리면 쓰던 기간이 돌아옴');
+    p.ev("setType(RULES[0],'roc');save()"); const q = open({ M: p.M, now: '2026-12-23T22:00:00Z', ls: p.ls, idb: p.idb }); await sleep(60); ok(q.ev('RULES[0].ty') === 'roc' && q.ev('RULES[0].mem.ma.n') === 144, '지표 선택은 다시 열어도 유지');
+    p.ev("Object.assign(RULES[0],{na:'63',nb:'105',nc:'21'})"); await p.ev('sweep()'); await until(() => /^완료/.test(p.el('swinfo').textContent), 'ROC 스윕'); const top = p.ev('_swrows'); ok(top.length === 3 && top.every(x => x.rules[0].ty === 'roc') && /ROC/.test(p.el('swt').innerHTML), 'ROC 기간 최적값 찾기 3개');
+    p.ev('applyRow(_swrows[0])'); await sleep(80); await p.ev('run()'); ok(near(p.ev('_last[0][0].st.tot'), top[0].tot), '행 적용 = 일반 실행');
+    p.ev("RULES[0].ty='hv';RULES[0].th=''"); await p.ev('run()'); ok(/기준값/.test(p.el('err').textContent), 'HV 기준값이 비면 안내', p.el('err').textContent);
+  }
+
   console.log('5) 미납 세금 표시');
   {
     const p = fresh(); await p.ready();
@@ -187,17 +207,17 @@ const fresh = (o = {}) => open({ M: market(), now: '2026-12-23T22:00:00Z', setti
     p.texts.length = 0; p.ev('draw(..._last)'); ok(!p.texts.some(t => /선형 축/.test(t)) && !/미납/.test(p.el('sum').innerHTML), '정상 결과에는 경고·안내 없음');
   }
 
-  console.log('6) 알림 설정 v:2');
+  console.log('6) 알림 설정 v:3');
   {
-    const p = fresh({ android: true, settings: { alt: 'shy, GLD,SHY', rules: [{ on: true, n: 200, up: '100', dn: '' }, { on: true, n: 137, up: '66.7', dn: '33.5', fd: 'o', dd: '3' }, { on: true, n: 137, up: '50', dn: '0' }, { on: false, n: 10, up: '1', dn: '1' }], en3: true, bt3: '20.5' } }); await p.ready();
+    const p = fresh({ android: true, settings: { alt: 'shy, GLD,SHY', rules: [{ on: true, n: 200, up: '100', dn: '' }, { on: true, n: 137, up: '66.7', dn: '33.5', fd: 'o', dd: '3' }, { on: true, n: 137, up: '50', dn: '0' }, { on: false, n: 10, up: '1', dn: '1' }, { on: true, ty: 'hv', th: '25', n: 20, up: '0', dn: '100' }], hvon: true, hvs: '15' } }); await p.ready();
     p.el('alOn').checked = true; p.sent.length = 0; p.ev('alPush()'); const c = JSON.parse(p.sent[0]);
-    ok(c.v === 2 && c.on === true && c.alt === 'SHY+GLD' && c.sig === 'QQQ' && c.trd === 'TECL' && c.delay === 1, '공통 항목', c);
-    ok(c.rules.map(r => r.k + ':' + r.n).join() === '0:150,2:137,3:137,1:200', '우선순위 순서와 규칙 번호 k', c.rules);
+    ok(c.v === 3 && c.on === true && c.alt === 'SHY+GLD' && c.sig === 'QQQ' && c.trd === 'TECL' && c.delay === 1, '공통 항목', c);
+    ok(c.rules.map(r => r.k + ':' + r.n).join() === '5:20,2:137,3:137,1:200', '우선순위 순서와 규칙 번호 k', c.rules);
     ok(c.rules[1].dn === 33.5 && c.rules[1].up === 66.7 && c.rules[1].fd === 'o' && c.rules[1].dd === 3 && c.rules[3].dn === -1, '소수 비율 유지, 빈 값은 -1');
-    ok(c.rules[0].bottom === true && c.rules[0].t === 20.5 && near(c.rules[0].bm, -.027) && near(c.rules[0].bg, .043) && c.rules[0].fu === 'c', '바닥 신호 항목');
-    ok(['k,n,bottom,t,du,fu,bm,bg', 'k,n,up,dn,du,dd,fu,fd'].every((s, i) => Object.keys(c.rules[i]).join() === s), '스펙의 필드 이름과 같음');
+    ok(c.rules[0].ty === 'hv' && near(c.rules[0].th, .25) && c.rules[1].ty === 'ma' && c.hv.n === 20 && near(c.hv.vol, .5) && c.hv.lev === 3 && near(c.hv.step, .15) && c.hv.init === 1 && c.hv.s === '2014-01-02', '지표 종류·HV 기준값·비중조절 항목', c);
+    ok(c.rules.every(r => Object.keys(r).join() === 'k,ty,n,th,up,dn,du,dd,fu,fd'), '규칙 필드 이름');
     const no = (f, re, m) => { p.sent.length = 0; f(); p.ev('alPush()'); ok(p.sent.length === 0 && re.test(p.el('alSt').textContent), m, p.el('alSt').textContent); };
-    no(() => { p.el('bm3').value = ''; }, /바닥 신호 기준값/, '바닥 신호 기준값이 비면 저장하지 않음'); p.el('bm3').value = '-2.7';
+    no(() => { p.el('hvt').value = ''; }, /HV 비중조절/, 'HV 비중조절 값이 비면 저장하지 않음'); p.el('hvt').value = '50';
     no(() => p.ev("RULES[0].n='20.5'"), /정수/, '이평 기간이 정수가 아니면 저장하지 않음');
     p.el('alOn').checked = false; p.sent.length = 0; p.ev('alPush()'); ok(p.sent.length === 1 && JSON.parse(p.sent[0]).on === false, '알림 끄기는 입력 오류가 있어도 전달됨');
   }

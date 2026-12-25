@@ -29,14 +29,21 @@ console.log('3) 방어 ETF 상장 전 = 현금 (수수료 0이면 상장일까�
 {for(let t=0;t<300;t++){const N=300,ds=mkDates(N),cut=10+Math.floor(rnd()*200);let p=100,q=50;const px=[],py=[];for(let i=0;i<N;i++){p*=1+(rnd()-.49)*.05;q*=1+(rnd()-.5)*.01;px.push(p);py.push(i<cut?NaN:q)}
   const evs=[{f:ds.map(()=>rnd()<.04),t:0,d:1,fill:'c',label:'dn'},{f:ds.map(()=>rnd()<.04),t:1,d:1,fill:'c',label:'up'}],o={delay:1,init:1,cashRate:.03,tax:.22,fee:0};
   const a=E.simulateTargets(ds,px,py,evs,o),c=E.simulateTargets(ds,px,null,evs,o);let same=true;for(let i=0;i<=cut;i++)if(!close(a.eq[i],c.eq[i],1e-12))same=false;ok(same,'상장 전 구간은 현금 전략과 같음',{t,cut})}}
-console.log('4) 바닥 신호(bottomFlags) — 독립 구현과 일치, 값 없는 날은 false, 임계값 경계');
-{const naive=(px,vix,m,g)=>{const n=px.length,out=[];let e12=px[0],e26=px[0];const E12=[px[0]],E26=[px[0]];for(let i=1;i<n;i++){e12=px[i]*2/13+e12*(1-2/13);e26=px[i]*2/27+e26*(1-2/27);E12.push(e12);E26.push(e26)}
-  let v=NaN;for(let i=0;i<n;i++){if(Number.isFinite(vix[i]))v=vix[i];let hit=false;if(i>=20){const r=[];for(let j=i-20;j<=i;j++)r.push(j?Math.log(px[j]/px[j-1]):0);const mu=r.reduce((a,b)=>a+b,0)/21,sd=Math.sqrt(r.reduce((a,b)=>a+(b-mu)**2,0)/21)*Math.sqrt(252);hit=(E12[i]-E26[i])/px[i]<m&&v/100-sd>g}out.push(hit)}return out};
- let cnt=0,hits=0;for(let t=0;t<200;t++){const N=60+Math.floor(rnd()*300);let a=100;const px=[],vix=[];for(let i=0;i<N;i++){a*=1+(rnd()-.52)*.04;px.push(a);vix.push(rnd()<.1?NaN:10+rnd()*50)}
-  const m=-(rnd()*.05),g=(rnd()-.3)*.15,f=E.bottomFlags(px,vix,m,g),q=naive(px,vix,m,g);let same=true;for(let i=0;i<N;i++)if(f[i]!==q[i]){same=false;break}ok(same,'bottomFlags 가 독립 구현과 다름',{t,N,m,g});cnt++;hits+=f.filter(Boolean).length}
- ok(hits>0,'신호가 한 번도 안 켜지면 검사가 무의미함',hits);console.log('   검사',cnt,'건, 신호 총',hits,'일');
- const px=Array.from({length:60},(_,i)=>100-i*.5),vix=px.map(()=>NaN);ok(E.bottomFlags(px,vix,0,-9).every(x=>x===false),'VIX 값이 없으면 항상 false');
- ok(E.bottomFlags(px.slice(0,10),px.slice(0,10).map(()=>30),0,-9).every(x=>x===false),'21일 미만은 false')}
+console.log('4) ROC·HV 규칙과 HV 비중조절 — 독립 구현과 일치');
+{let hits=0,ords=0;for(let t=0;t<200;t++){const N=80+Math.floor(rnd()*400);let a=100;const px=[];for(let i=0;i<N;i++){a*=1+(rnd()-.49)*(i%90<40?.02:.09);px.push(a)}
+  const n=2+Math.floor(rnd()*40),th=.1+rnd()*.5,sd=i=>{const r=[];for(let j=i-n+1;j<=i;j++)r.push(Math.log(px[j])-Math.log(px[j-1]));const m=r.reduce((x,y)=>x+y,0)/n;return Math.sqrt(r.reduce((x,y)=>x+(y-m)**2,0)/(n-1))*Math.sqrt(252)};
+  const R=E.ruleFlags(px,{ty:'roc',n}),H=E.ruleFlags(px,{ty:'hv',n,th}),M=E.ruleFlags(px,{ty:'ma',n}),C=E.crossFlags(px,n);let same=true;
+  for(let i=0;i<N;i++){const ok1=i>n,ru=ok1&&px[i-1]<=px[i-1-n]&&px[i]>px[i-n],rd=ok1&&px[i-1]>=px[i-1-n]&&px[i]<px[i-n],hu=ok1&&sd(i-1)<=th&&sd(i)>th,hd=ok1&&sd(i-1)>=th&&sd(i)<th;if(R.up[i]!==ru||R.dn[i]!==rd||H.up[i]!==hu||H.dn[i]!==hd||M.up[i]!==C.up[i]||M.dn[i]!==C.dn[i])same=false;hits+=ru+rd+hu+hd}
+  ok(same,'ruleFlags 가 독립 구현과 다름',{t,n,th});
+  // 비중조절: 날마다 원래 목표 × 배수를 10%p 로 반올림, 마지막 주문과 step 이상 벌어지거나 0·100% 일 때만 주문
+  const h={n,vol:.2+rnd()*.6,lev:1+Math.floor(rnd()*3)},step=[.1,.2,.3][t%3],init=[0,.5,1][t%3],evs=[{f:R.up,t:1,d:2,fill:'o',label:'규칙1 ROC↑ → 100% (시가)',rk:1,dir:'up'},{f:R.dn,t:0,d:1,fill:'c',label:'규칙1 ROC↓ → 0% (종가)',rk:1,dir:'dn'}];
+  const o=E.hvEvents(evs,E.hvScale(px,h),init,step);let base=init,cur=init,good=o.length===1&&o[0].fill==='o';
+  for(let i=0;i<N;i++){if(R.up[i])base=1;if(R.dn[i])base=0;const w=Math.round(base*(i>=n?Math.min(1,h.vol/h.lev/sd(i)):1)*10)/10,go=w!==cur&&(w===0||w===1||Math.abs(w-cur)>step-1e-9);if(go)cur=w;const q=o[0].q[i];if(o[0].f[i]!==go||(go&&(q.t!==w||q.dir!==(R.up[i]?'up':R.dn[i]?'dn':'hv')||!q.label.includes('→ '+Math.round(w*100)+'%'))))good=false;ords+=go}
+  ok(good&&o.now===cur,'hvEvents 가 독립 구현과 다름',{t,n,step});
+  // q 배열 이벤트 = 같은 날짜·목표를 목표별 이벤트로 나눈 것
+  const ds=mkDates(N),oo={delay:1,init,cashRate:.02,tax:.22,fee:.001,ox:px.map(v=>v*.99)},E2=o[0].q.map((q,i)=>q&&{...q,d:q.d==null?undefined:q.d,f:px.map((_,j)=>j===i)}).filter(Boolean),A=E.simulateTargets(ds,px,null,o,oo),B=E.simulateTargets(ds,px,null,E2,oo);ok(A.eq.every((v,i)=>v===B.eq[i])&&A.trades===B.trades,'날마다 목표가 다른 이벤트의 체결',{t})}
+ ok(hits>100&&ords>100,'신호가 켜져야 검사가 의미 있음',[hits,ords]);console.log('   신호',hits,'건, 비중조절 주문',ords,'건');
+ ok(E.ruleNeed({ty:'ma',n:20})===20&&E.ruleNeed({ty:'roc',n:20})===21&&E.ruleNeed({ty:'hv',n:20})===21,'필요 일수');ok(E.hvScale([100,100,100,100],{n:2,vol:.5,lev:3}).every(v=>v===1),'HV 0·값 없음이면 배수 1')}
 console.log('5) 목표 주식비율(simulateTargets): 0%→50% 는 50% 매수, 100%→50% 는 50% 매도, 마지막 신호만 따름, 같은 날 겹치면 뒤 이벤트 우선');
 {const n=14,px=Array.from({length:n},(_,i)=>100),ds=px.map((_,i)=>'2020-03-'+String(i+2).padStart(2,'0')),fl=(...d)=>px.map((_,i)=>d.includes(i));
  const run=(init,evs,py)=>E.simulateTargets(ds,px,py||null,evs,{delay:1,init,cashRate:0,tax:0,fee:0});

@@ -26,7 +26,8 @@ function makeTaxer(dates, rate) {
 
 // ---- 목표 주식비율 방식 ----
 // evs: 이벤트 배열(우선순위 오름차순 — 같은 날 여러 신호가 켜지면 배열에서 뒤에 있는 것이 이김).
-//   각 이벤트 { f: boolean[] (신호가 켜진 날), t: 목표 주식 비중 0~1, d: 지연(거래일, 1 이상), label, rk(규칙 번호), dir('up'|'dn'|'bt') }
+//   각 이벤트 { f: boolean[] (신호가 켜진 날), t: 목표 주식 비중 0~1, d: 지연(거래일, 1 이상), label, rk(규칙 번호), dir('up'|'dn'|'hv') }
+//   날마다 목표가 다른 이벤트는 q 배열을 둔다: 켜진 날 i 의 주문 내용은 q[i]={t,d,label,rk,dir,fill} (hvEvents 가 만듦)
 // 이벤트가 켜지는 날 그 이벤트의 목표 비중으로 '대기 주문' 1개를 만들고 이전 대기 주문은 버린다(마지막 신호만 따름).
 // 체결일에 총자산(주식+현금+방어자산) 대비 주식 비중을 t 로 맞춘다: 부족하면 매수, 넘치면 매도(예: 0%→50% 는 50% 매수, 100%→50% 는 50% 매도).
 // 비중은 체결일에만 맞추고, 그 뒤 가격이 변해 비중이 달라져도 다음 신호까지 그대로 둔다.
@@ -66,7 +67,7 @@ function simulateTargets(dates, px, py, evs, o) {
       if (unpaid > 1e-12) tx.defer(dates[i], unpaid);
       if (tk > 0) list.push({ i, si: i, side: 'T', rule: '세금 정산(전년도 순이익, 납부)', price: px[i], qty: 0, amt: tk, tax: tk, cash, sh }); }
     // 신호: 켜진 이벤트 중 마지막(우선순위 가장 높은) 것이 대기 주문이 됨. 새 신호는 이전 대기 주문을 대체한다.
-    for (const ev of evs) if (ev.f[i]) { const d = ev.d != null ? Math.max(1, ev.d | 0) : dflt; if (pend && pend.s) pend.s.st = 'c'; const sg = sgs ? { si: i, day: i + d, d, t: ev.t, label: ev.label, rk: ev.rk, dir: ev.dir, fill: ev.fill, st: 'p' } : null; if (sg) sgs.push(sg); pend = { day: i + d, t: ev.t, label: ev.label, si: i, rk: ev.rk, dir: ev.dir, fill: ev.fill, s: sg }; } // day >= n 이면 끝까지 체결되지 않는 대기 주문
+    for (const e0 of evs) if (e0.f[i]) { const ev = e0.q ? e0.q[i] : e0, d = ev.d != null ? Math.max(1, ev.d | 0) : dflt; if (pend && pend.s) pend.s.st = 'c'; const sg = sgs ? { si: i, day: i + d, d, t: ev.t, label: ev.label, rk: ev.rk, dir: ev.dir, fill: ev.fill, st: 'p' } : null; if (sg) sgs.push(sg); pend = { day: i + d, t: ev.t, label: ev.label, si: i, rk: ev.rk, dir: ev.dir, fill: ev.fill, s: sg }; } // day >= n 이면 끝까지 체결되지 않는 대기 주문
     if (pend && pend.day === i) {
       const od = pend; pend = null;
       // 체결 가격: 이벤트마다 종가(기본) 또는 시가(o.ox, o.oy). 체결 참여 종목 중 하나라도 시가가 없으면 주문 전체를 종가로 체결. 하루 평가는 항상 종가.
@@ -144,21 +145,6 @@ function stats(e, dates) {
 
 // ---- 돌파/이탈 이벤트 방식 (이평선 백테스터 아티팩트와 동일 규칙) ----
 // 가격이 이평선을 위로 돌파한 날(up)/아래로 이탈한 날(dn) 신호. 전일 <= 이평 && 당일 > 이평 (이탈은 반대).
-// 바닥 신호(이평 3 대체): QQQ 등 신호 종목의 MACD/가격 < mTh 이고 VIX − 실현변동성(21일) > gTh 인 날 true.
-//  MACD = EMA12 − EMA26(첫 값으로 시작), 실현변동성 = 최근 21일 일간 로그수익률의 표준편차(모집단)×√252, VIX 는 /100 로 맞춤.
-//  px, vix: 같은 날짜로 맞춘 종가 배열(vix 빈 값은 직전 값 유지). 값이 없는 날은 false.
-function bottomFlags(px, vix, mTh, gTh) {
-  const n = px.length, ema = (a, k) => { const o = new Array(n), al = 2 / (k + 1); let p = NaN; for (let i = 0; i < n; i++) { p = Number.isFinite(p) ? a[i] * al + p * (1 - al) : a[i]; o[i] = p; } return o; };
-  const e12 = ema(px, 12), e26 = ema(px, 26), lr = px.map((v, i) => i ? Math.log(v / px[i - 1]) : 0), K = 21, f = new Array(n).fill(false);
-  let v = NaN; const vx = vix.map(x => (Number.isFinite(x) ? (v = x) : v));
-  for (let i = K - 1; i < n; i++) {
-    let m = 0; for (let j = i - K + 1; j <= i; j++) m += lr[j]; m /= K;
-    let q = 0; for (let j = i - K + 1; j <= i; j++) q += (lr[j] - m) ** 2;
-    const rv = Math.sqrt(q / K) * Math.sqrt(252), macd = (e12[i] - e26[i]) / px[i], gap = vx[i] / 100 - rv;
-    f[i] = Number.isFinite(macd) && Number.isFinite(gap) && macd < mTh && gap > gTh;
-  }
-  return f;
-}
 function crossFlags(px, n) {
   const m = ma(px, n), up = [], dn = [];
   for (let i = 0; i < px.length; i++) {
@@ -167,6 +153,42 @@ function crossFlags(px, n) {
     dn.push(ok && px[i - 1] >= m[i - 1] && px[i] < m[i]);
   }
   return { up, dn };
+}
+// ---- 규칙 지표: 이평선(ma) / ROC(roc) / HV(hv) ----
+// ROC(n) = 오늘 종가 ÷ n거래일 전 종가 − 1. 0 을 위로 넘으면 up, 아래로 내려가면 dn.
+// HV(n) = 최근 n일 일간 로그수익률의 표본표준편차(n−1) × √252. 기준값 th(0.25 = 25%)를 위로 넘으면 up, 아래로 내려가면 dn.
+function rocSeries(px, n) { return px.map((v, i) => i >= n ? v / px[i - n] - 1 : NaN); }
+function hvSeries(px, n) {
+  const r = px.map((v, i) => i ? Math.log(v / px[i - 1]) : NaN), o = Array(px.length).fill(NaN);
+  for (let i = n; i < px.length; i++) { let m = 0, q = 0; for (let j = i - n + 1; j <= i; j++) m += r[j]; m /= n; for (let j = i - n + 1; j <= i; j++) q += (r[j] - m) ** 2; o[i] = Math.sqrt(q / (n - 1) * 252); }
+  return o;
+}
+function levelFlags(v, th) {
+  const up = [], dn = [];
+  for (let i = 0; i < v.length; i++) { const ok = i > 0 && Number.isFinite(v[i - 1]) && Number.isFinite(v[i]); up.push(ok && v[i - 1] <= th && v[i] > th); dn.push(ok && v[i - 1] >= th && v[i] < th); }
+  return { up, dn };
+}
+// r = { ty:'ma'|'roc'|'hv', n, th }
+const ruleFlags = (px, r) => r.ty === 'roc' ? levelFlags(rocSeries(px, r.n), 0) : r.ty === 'hv' ? levelFlags(hvSeries(px, r.n), r.th) : crossFlags(px, r.n);
+// 지표 첫 값에 필요한 시세 일수
+const ruleNeed = r => r.ty === 'roc' || r.ty === 'hv' ? r.n + 1 : r.n;
+
+// ---- HV 비중조절 ----
+// 비중 배수 = min(1, 목표 변동성 ÷ (신호 종목 HV × 매매 종목 배율)). 값이 없거나 HV 가 0 이면 1.
+const hvScale = (px, h) => hvSeries(px, h.n).map(v => v > 0 ? Math.min(1, h.vol / (h.lev * v)) : 1);
+// 규칙 이벤트(evs)의 목표 비중에 배수를 곱해 10%p 단위로 반올림한 목표를 날마다 구하고, 마지막 주문 목표와 step 이상 벌어지거나 0%·100% 가 되는 날만 주문을 낸다.
+// 규칙 신호가 난 날은 그 규칙의 지연·체결 가격을, HV 때문에만 바뀐 날은 기본 지연·종가를 쓴다. 결과 배열의 now = 마지막 날의 목표 비중.
+function hvEvents(evs, scale, init, step) {
+  const n = scale.length, f = Array(n).fill(false), q = Array(n); let base = init, cur = init;
+  for (let i = 0; i < n; i++) {
+    let e = null; for (const ev of evs) if (ev.f[i]) e = ev;
+    if (e) base = e.t;
+    const w = Math.round(base * scale[i] * 10) / 10;
+    if (w === cur || !(w === 0 || w === 1 || Math.abs(w - cur) >= step - 1e-9)) continue;
+    cur = w; f[i] = true; const pt = Math.round(w * 100) + '%';
+    q[i] = e ? { t: w, d: e.d, fill: e.fill, rk: e.rk, dir: e.dir, label: e.label && e.label.replace(/→ [\d.]+%/, '→ ' + pt) } : { t: w, d: null, fill: 'c', rk: 0, dir: 'hv', label: 'HV 비중조절 → ' + pt + ' (종가)' };
+  }
+  const out = [{ f, q, fill: evs.some(e => e.fill === 'o') ? 'o' : 'c' }]; out.now = cur; return out;
 }
 // 달력일 365일 복리 이자 계수 (스윕에서 한 번만 계산해 재사용)
 function interestFactors(dates, rate) {
@@ -191,4 +213,4 @@ function statsLite(e, yrs) {
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
-if (typeof module !== 'undefined') module.exports = { simulateTargets, bottomFlags, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
+if (typeof module !== 'undefined') module.exports = { simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };

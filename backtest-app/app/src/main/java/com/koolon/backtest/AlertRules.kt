@@ -18,22 +18,25 @@ object AlertRules {
     const val MAX_RETRIES = 3
     const val RETRY_DELAY_MS = 20L * 60_000L
 
+    /** ty: "ma" 이평선 / "roc" / "hv". th 는 hv 기준값(0.25 = 25%). */
     data class Rule(
         val k: Int,
         val n: Int,
-        val bottom: Boolean = false,
+        val ty: String = "ma",
+        val th: Double = 0.0,
         val up: Double = -1.0,
         val dn: Double = -1.0,
-        val t: Double = 100.0,
         val du: Int = 0,
         val dd: Int = 0,
         val fu: String = "c",
-        val fd: String = "c",
-        val bm: Double = -0.027,
-        val bg: Double = 0.043
+        val fd: String = "c"
     )
 
-    data class BottomEval(val hit: Boolean, val macd: Double, val gap: Double)
+    /** HV 비중조절. init 은 초기 주식 비율(0~1), start 는 백테스트 시작일. */
+    data class HvCfg(val n: Int, val vol: Double, val lev: Double, val step: Double, val init: Double, val start: String)
+
+    /** 마지막 날의 HV 비중조절 상태: target 목표 비중(0~1), changed 마지막 날에 주문이 나는지, rule 그 주문을 낸 규칙(HV 때문이면 null). */
+    data class HvState(val target: Double, val changed: Boolean, val rule: Hit?, val hv: Double, val scale: Double)
 
     data class Hit(
         val label: String,
@@ -48,8 +51,7 @@ object AlertRules {
     data class SignalResult(
         val winner: Hit?,
         val suppressed: List<Hit>,
-        val details: List<String>,
-        val vixStale: Boolean = false
+        val details: List<String>
     )
 
     data class ClosedBars(val dates: Array<String>, val px: DoubleArray)
@@ -72,9 +74,9 @@ object AlertRules {
         return "${if (trimmed == "-0" || trimmed.isEmpty()) "0" else trimmed}%"
     }
 
-    /** 입력 순서를 신뢰하지 않고 엔진 우선순위 오름차순(바닥 → n 오름차순 → k 오름차순)으로 정렬한다. */
+    /** 입력 순서를 신뢰하지 않고 엔진 우선순위 오름차순(n 오름차순 → k 오름차순)으로 정렬한다. */
     fun sortRules(rules: List<Rule>): List<Rule> =
-        rules.sortedWith(compareBy({ if (it.bottom) 0 else 1 }, { it.n }, { it.k }))
+        rules.sortedWith(compareBy({ it.n }, { it.k }))
 
     /** 뉴욕 시각 16:15 이후면 오늘, 이전이면 어제. 토·일요일은 금요일로 이동한다. */
     fun lastClosedEt(nowEt: ZonedDateTime): LocalDate {
@@ -107,57 +109,87 @@ object AlertRules {
         return t / n
     }
 
-    /** VIX 종가를 신호 종목 날짜 배열에 맞춰 정렬(빈 값은 직전 유한값 유지). */
-    fun alignVix(dates: Array<String>, vixMap: Map<String, Double>): DoubleArray {
-        var lastV = Double.NaN
-        return DoubleArray(dates.size) { i ->
-            val v = vixMap[dates[i]]
-            if (v != null && v.isFinite()) {
-                lastV = v
-                v
-            } else {
-                lastV
-            }
-        }
-    }
+    /** 규칙·HV 비중조절 계산에 필요한 시세 일수(엔진 ruleNeed 와 동일). */
+    fun need(rules: List<Rule>, hv: HvCfg?): Int =
+        max(rules.maxOfOrNull { if (it.ty == "ma") it.n else it.n + 1 } ?: 0, if (hv != null) hv.n + 1 else 0)
 
-    /**
-     * 바닥 신호(엔진 bottomFlags 와 동일):
-     * MACD(12·26)/가격 < mTh 이고 VIX/100 − 21일 실현변동성(연환산) > gTh 인 마지막 날이면 true.
-     */
-    fun bottom(px: DoubleArray, vx: DoubleArray, mTh: Double, gTh: Double): BottomEval {
-        val n = px.size
-        val last = n - 1
-        if (n < 21 || vx.size != n) return BottomEval(false, Double.NaN, Double.NaN)
-        if (!px[last].isFinite() || px[last] <= 0.0) return BottomEval(false, Double.NaN, Double.NaN)
-        fun ema(k: Int): Double {
-            val al = 2.0 / (k + 1)
-            var p = Double.NaN
-            for (i in 0 until n) {
-                val v = px[i]
-                p = if (p.isFinite()) v * al + p * (1.0 - al) else v
-            }
-            return p
-        }
-        val macd = (ema(12) - ema(26)) / px[last]
-        val lr = DoubleArray(n) {
-            if (it == 0) 0.0
-            else if (px[it] > 0.0 && px[it - 1] > 0.0 && px[it].isFinite() && px[it - 1].isFinite())
-                Math.log(px[it] / px[it - 1])
-            else Double.NaN
-        }
+    /** ROC(n) = 오늘 ÷ n거래일 전 − 1. 값이 없으면 NaN. */
+    fun roc(px: DoubleArray, i: Int, n: Int): Double = if (i >= n) px[i] / px[i - n] - 1.0 else Double.NaN
+
+    /** HV(n): 일간 로그수익률의 표본표준편차 × √252 (엔진 hvSeries 와 동일). */
+    fun hv(px: DoubleArray, i: Int, n: Int): Double {
+        if (i < n || n < 2) return Double.NaN
         var m = 0.0
-        for (j in last - 20..last) m += lr[j]
-        m /= 21.0
+        for (j in i - n + 1..i) m += Math.log(px[j] / px[j - 1])
+        m /= n
         var q = 0.0
-        for (j in last - 20..last) {
-            val d = lr[j] - m
+        for (j in i - n + 1..i) {
+            val d = Math.log(px[j] / px[j - 1]) - m
             q += d * d
         }
-        val rv = Math.sqrt(q / 21.0) * Math.sqrt(252.0)
-        val gap = vx[last] / 100.0 - rv
-        val hit = macd.isFinite() && gap.isFinite() && macd < mTh && gap > gTh
-        return BottomEval(hit, macd, gap)
+        return Math.sqrt(q / (n - 1) * 252.0)
+    }
+
+    /** i 번째 날의 돌파: 1 상향, -1 하향, 0 없음 (엔진 ruleFlags 와 동일). */
+    fun cross(px: DoubleArray, i: Int, r: Rule): Int {
+        if (i < 1 || r.n < 2) return 0
+        val a: Double
+        val b: Double
+        val la: Double
+        val lb: Double
+        if (r.ty == "ma") {
+            if (i - r.n < 0) return 0
+            a = px[i - 1]; b = px[i]; la = ma(px, i - 1, r.n); lb = ma(px, i, r.n)
+        } else {
+            val hvTy = r.ty == "hv"
+            a = if (hvTy) hv(px, i - 1, r.n) else roc(px, i - 1, r.n)
+            b = if (hvTy) hv(px, i, r.n) else roc(px, i, r.n)
+            la = if (hvTy) r.th else 0.0
+            lb = la
+        }
+        if (!a.isFinite() || !b.isFinite() || !la.isFinite() || !lb.isFinite()) return 0
+        return if (a <= la && b > lb) 1 else if (a >= la && b < lb) -1 else 0
+    }
+
+    private fun ruleName(r: Rule): String = when (r.ty) {
+        "roc" -> "규칙${r.k} ROC${r.n}"
+        "hv" -> "규칙${r.k} HV${r.n}(${fmtPct(r.th * 100)})"
+        else -> if (r.k > 0) "이평${r.k} ${r.n}일선" else "${r.n}일선"
+    }
+
+    /** i 번째 날에 켜진 규칙 신호(목표 비율이 빈 방향은 제외). */
+    private fun hitAt(px: DoubleArray, i: Int, r: Rule, dflt: Int, detail: String): Hit? {
+        val c = cross(px, i, r)
+        val t = if (c > 0) r.up else if (c < 0) r.dn else -1.0
+        if (c == 0 || !t.isFinite() || t < 0.0) return null
+        val d = if (c > 0) r.du else r.dd
+        val fill = if ((if (c > 0) r.fu else r.fd) == "o") "시가" else "종가"
+        val way = if (r.ty == "ma") (if (c > 0) "상향 돌파" else "하향 돌파") else (if (c > 0) "기준 위로" else "기준 아래로")
+        return Hit("${ruleName(r)} $way", r.k, t, if (d > 0) d else dflt, fill, detail, if (c > 0) "up" else "dn")
+    }
+
+    /** 백테스트 시작일부터 마지막 날까지 목표 비중을 이어 계산한다 (엔진 hvEvents 와 동일). */
+    fun hvState(dates: Array<String>, px: DoubleArray, sorted: List<Rule>, h: HvCfg, dflt: Int): HvState {
+        val last = px.size - 1
+        var base = h.init
+        var cur = h.init
+        var changed = false
+        var by: Hit? = null
+        var v = Double.NaN
+        var sc = 1.0
+        for (i in max(0, need(sorted, h) - 1)..last) {
+            if (dates[i] < h.start) continue
+            var e: Hit? = null
+            for (r in sorted) hitAt(px, i, r, dflt, "")?.let { e = it }
+            e?.let { base = it.targetPct / 100.0 }
+            v = hv(px, i, h.n)
+            sc = if (v > 0.0) minOf(1.0, h.vol / (h.lev * v)) else 1.0
+            val w = Math.floor(base * sc * 10.0 + 0.5) / 10.0
+            changed = w != cur && (w == 0.0 || w == 1.0 || abs(w - cur) >= h.step - 1e-9)
+            by = if (changed) e else null
+            if (changed) cur = w
+        }
+        return HvState(cur, changed, by, v, sc)
     }
 
     /**
@@ -191,75 +223,52 @@ object AlertRules {
         px: DoubleArray,
         rules: List<Rule>,
         defaultDelay: Int,
-        vixMap: Map<String, Double>?,
-        vixStale: Boolean = false
+        hvCfg: HvCfg? = null
     ): SignalResult {
         val dflt = max(1, defaultDelay)
         val sorted = sortRules(rules)
         val last = px.size - 1
-        val vx = if (sorted.any { it.bottom } && vixMap != null) alignVix(dates, vixMap) else null
-
         val hits = ArrayList<Hit>()
         val rawDetails = ArrayList<Pair<Int?, String>>() // (hits index if hit, detail text)
 
         for (r in sorted) {
-            val rdU = if (r.du > 0) r.du else dflt
-            val rdD = if (r.dd > 0) r.dd else dflt
-            val fU = if (r.fu == "o") "시가" else "종가"
-            val fD = if (r.fd == "o") "시가" else "종가"
-
-            if (r.bottom) {
-                val target = if (r.t.isFinite() && r.t >= 0.0) r.t else 100.0
-                val ev = if (vx != null) bottom(px, vx, r.bm, r.bg) else BottomEval(false, Double.NaN, Double.NaN)
-                val st = "MACD/가격 ${f2(ev.macd * 100)}% (기준 ${f2(r.bm * 100)}% 미만) · VIX−실현변동성 ${f2(ev.gap * 100)}%p (기준 ${f2(r.bg * 100)}%p 초과)"
-                if (ev.hit) {
-                    val h = Hit(
-                        label = "바닥 신호",
-                        k = r.k,
-                        targetPct = target,
-                        delay = rdU,
-                        fill = fU,
-                        detail = st,
-                        direction = "bt"
-                    )
-                    rawDetails.add(hits.size to st)
-                    hits.add(h)
-                } else {
-                    rawDetails.add(null to "• 바닥 신호 없음\n   $st")
-                }
-                continue
-            }
-
-            val name = if (r.k > 0) "이평${r.k} ${r.n}일선" else "${r.n}일선"
-            if (r.n < 2 || last - 1 - r.n + 1 < 0) {
+            val name = ruleName(r)
+            if (r.n < 2 || last - 1 < (if (r.ty == "ma") r.n - 1 else r.n)) {
                 rawDetails.add(null to "• $name: 데이터 부족")
                 continue
             }
-            val m = ma(px, last, r.n)
-            val pm = ma(px, last - 1, r.n)
-            val finiteOk = m.isFinite() && pm.isFinite() && px[last].isFinite() && px[last - 1].isFinite()
-            val up = finiteOk && px[last - 1] <= pm && px[last] > m
-            val dn = finiteOk && px[last - 1] >= pm && px[last] < m
-            val upT = if (r.up.isFinite() && r.up >= 0.0) r.up else -1.0
-            val dnT = if (r.dn.isFinite() && r.dn >= 0.0) r.dn else -1.0
-            val diff = if (m.isFinite() && m > 0.0) "${if (px[last] > m) "위 +" else "아래 -"}${f1(abs(px[last] / m - 1.0) * 100.0)}%" else "-"
-            val st = "종가 ${f2(px[last])} · ${r.n}일선 ${f2(m)} ($diff)"
-
-            when {
-                up && upT >= 0.0 -> {
-                    val h = Hit("$name 상향 돌파", r.k, upT, rdU, fU, st, "up")
-                    rawDetails.add(hits.size to st)
-                    hits.add(h)
+            val st = when (r.ty) {
+                "roc" -> "종가 ${f2(px[last])} · ${r.n}거래일 전보다 ${f1(roc(px, last, r.n) * 100.0)}%"
+                "hv" -> "HV${r.n} ${f1(hv(px, last, r.n) * 100.0)}% (기준 ${fmtPct(r.th * 100)})"
+                else -> {
+                    val m = ma(px, last, r.n)
+                    val diff = if (m.isFinite() && m > 0.0) "${if (px[last] > m) "위 +" else "아래 -"}${f1(abs(px[last] / m - 1.0) * 100.0)}%" else "-"
+                    "종가 ${f2(px[last])} · ${r.n}일선 ${f2(m)} ($diff)"
                 }
-                up -> rawDetails.add(null to "• $name 상향 돌파 (목표 비율 칸이 비어 무시)\n   $st")
-                dn && dnT >= 0.0 -> {
-                    val h = Hit("$name 하향 돌파", r.k, dnT, rdD, fD, st, "dn")
-                    rawDetails.add(hits.size to st)
-                    hits.add(h)
-                }
-                dn -> rawDetails.add(null to "• $name 하향 돌파 (목표 비율 칸이 비어 무시)\n   $st")
-                else -> rawDetails.add(null to "• $name 신호 없음\n   $st")
             }
+            val c = cross(px, last, r)
+            val h = hitAt(px, last, r, dflt, st)
+            if (h != null) {
+                rawDetails.add(hits.size to st)
+                hits.add(h)
+            } else if (c != 0) {
+                val way = if (r.ty == "ma") (if (c > 0) "상향 돌파" else "하향 돌파") else (if (c > 0) "기준 위로" else "기준 아래로")
+                rawDetails.add(null to "• $name $way (목표 비율 칸이 비어 무시)\n   $st")
+            } else {
+                rawDetails.add(null to "• $name 신호 없음\n   $st")
+            }
+        }
+
+        if (hvCfg != null) {
+            val s = hvState(dates, px, sorted, hvCfg, dflt)
+            val pct = s.target * 100.0
+            val line = "HV${hvCfg.n} ${f1(s.hv * 100.0)}% · 배수 ${f1(s.scale * 100.0)}%"
+            val by = s.rule
+            val win = if (!s.changed) null
+                else if (by != null) by.copy(targetPct = pct)
+                else Hit("HV 비중조절", 0, pct, dflt, "종가", line, "hv")
+            val ds = rawDetails.map { (i, t) -> if (i == null) t else "• ${hits[i].label} (규칙 목표 ${fmtPct(hits[i].targetPct)})\n   $t" }
+            return SignalResult(win, emptyList(), listOf("📊 현재 목표 비중 ${fmtPct(pct)} ($line)") + ds)
         }
 
         val winnerIndex = if (hits.isNotEmpty()) hits.size - 1 else -1
@@ -275,7 +284,7 @@ object AlertRules {
                 "• $tag $icon ${h.label} → 주식 비중 ${fmtPct(h.targetPct)} · ${h.delay}거래일 뒤 ${h.fill} 체결\n   $text"
             }
         }
-        return SignalResult(winner, suppressed, details, vixStale)
+        return SignalResult(winner, suppressed, details)
     }
 
     fun formatTitle(trd: String, result: SignalResult): String =
@@ -307,7 +316,6 @@ object AlertRules {
         }
         sb.append("신호 종목 $sig · 기준일 $barDate 종가 · 체결은 위 표기한 거래일 뒤 가격(종가 또는 시가), 총자산 대비 주식 비중을 목표 %로 맞춤(적으면 매수·많으면 매도). 지연 중 새 신호가 나오면 마지막 신호만 따름")
         if (winner != null && alt.isNotEmpty()) sb.append("\n줄어든 주식 비중은 $alt 로 보유")
-        if (result.vixStale) sb.append("\nVIX 미갱신(직전값 사용)")
         if (test) sb.append("\n(테스트 알림 — 장중이면 현재가 기준)")
         return sb.toString()
     }
