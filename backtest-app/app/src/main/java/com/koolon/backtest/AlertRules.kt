@@ -36,8 +36,10 @@ object AlertRules {
     data class HvCfg(val n: Int, val vol: Double, val lev: Double, val step: Double, val init: Double, val start: String)
 
     /** 비상 정지: HV(n) 또는 ATR(n, ty="atr") 이 th 를 넘은 동안 0%. tr 은 시세와 같은 날짜의 하루 가격 범위 비율. init·start 는 HvCfg 와 같음. */
-    class BrakeCfg(val n: Int, val th: Double, val init: Double, val start: String, val ty: String = "hv", val tr: DoubleArray? = null) {
-        fun withTr(v: DoubleArray) = BrakeCfg(n, th, init, start, ty, v)
+    class BrakeCfg(val n: Int, val th: Double, val init: Double, val start: String, val ty: String = "hv", val tr: DoubleArray? = null, val d: Int = 0) {
+        fun withTr(v: DoubleArray) = BrakeCfg(n, th, init, start, ty, v, d)
+        /** 탈출 지연(일). 0 이면 정하지 않음 = 기준을 넘은 날 바로 정지. */
+        val wait: Int get() = max(1, d)
         val name: String get() = if (ty == "atr") "ATR$n" else "HV$n"
     }
 
@@ -123,7 +125,7 @@ object AlertRules {
 
     /** 규칙·HV 비중조절 계산에 필요한 시세 일수(엔진 ruleNeed 와 동일). */
     fun need(rules: List<Rule>, hv: HvCfg?, bk: BrakeCfg? = null, pk: PkCfg? = null): Int =
-        maxOf(rules.maxOfOrNull { if (it.ty == "ma") it.n else it.n + 1 } ?: 0, if (hv != null) hv.n + 1 else 0, if (bk != null) bk.n + 1 else 0, pk?.n ?: 0)
+        maxOf(rules.maxOfOrNull { if (it.ty == "ma") it.n else it.n + 1 } ?: 0, if (hv != null) hv.n + 1 else 0, if (bk != null) bk.n + bk.wait else 0, pk?.n ?: 0)
 
     /** 최근 n일(당일 포함) 종가의 최고값. 자료가 모자라면 NaN. */
     fun peak(px: DoubleArray, i: Int, n: Int): Double {
@@ -152,7 +154,7 @@ object AlertRules {
             if (hvBase != null) { hit = hvBase[i] != rule; rule = hvBase[i] }
             else for (r in sorted) hitAt(px, i, r, dflt, "")?.let { rule = it.targetPct / 100.0; hit = true }
             val was = off
-            off = bk != null && brakeValue(px, i, bk) > bk.th
+            off = bk != null && brakeRun(px, i, bk) >= bk.wait
             if (off) { hit = !was; base = 0.0 }
             else { if (was) hit = rule > 0.0; base = rule }
             changed = false
@@ -197,6 +199,13 @@ object AlertRules {
             m += if (t.isFinite()) t else abs(px[j] / px[j - 1] - 1.0)
         }
         return m / b.n
+    }
+
+    /** i 번째 날까지 기준을 넘은 날이 이어진 수(탈출 지연까지만 셈). 탈출 지연만큼 이어지면 정지 (엔진 brakeFlags 와 동일). */
+    fun brakeRun(px: DoubleArray, i: Int, b: BrakeCfg): Int {
+        var c = 0
+        while (c < b.wait && i - c >= 0 && brakeValue(px, i - c, b) > b.th) c++
+        return c
     }
 
     /** i 번째 날의 돌파: 1 상향, -1 하향, 0 없음 (엔진 ruleFlags 와 동일). */
@@ -303,13 +312,14 @@ object AlertRules {
         val sorted = sortRules(rules)
         val r = evaluateRules(dates, px, rules, defaultDelay, hvCfg, first)
         val v = brakeValue(px, last, bk)
-        val off = v > bk.th
+        val run = brakeRun(px, last, bk)
+        val off = run >= bk.wait
         val prevIn = last - 1 >= first && last >= 1 && dates[last - 1] >= bk.start
-        val was = prevIn && brakeValue(px, last - 1, bk) > bk.th
+        val was = prevIn && brakeRun(px, last - 1, bk) >= bk.wait
         val line = "${bk.name} ${f1(v * 100.0)}% · 기준 ${fmtPct(bk.th * 100)}"
-        if (!off && !was) return r.copy(details = listOf("비상 정지: 정상 ($line)") + r.details)
+        if (!off && !was) return r.copy(details = listOf(if (run > 0) "⚠ 비상 정지 대기 $run/${bk.wait}일째 ($line)" else "비상 정지: 정상 ($line)") + r.details)
         val win = if (off) {
-            if (was) null else Hit("비상 정지", 0, 0.0, dflt, "종가", line, "dn")
+            if (was) null else Hit("비상 정지", 0, 0.0, if (bk.d > 0) 1 else dflt, "종가", line, "dn")
         } else {
             // 해제: 정지 중에 기억한 목표로 복귀
             val base = if (hvCfg != null) hvState(dates, px, sorted, hvCfg, dflt, first).target * 100.0 else {

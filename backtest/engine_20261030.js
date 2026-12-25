@@ -200,15 +200,17 @@ function atrSeries(px, tr, n) {
 }
 // b = { ty:'hv'|'atr'(없으면 hv), n, th }
 const brakeSeries = (px, b, tr) => b.ty === 'atr' ? atrSeries(px, tr, b.n) : hvSeries(px, b.n);
-const brakeFlags = (px, b, tr) => brakeSeries(px, b, tr).map(v => v > b.th);
+// 탈출 지연 b.d = N: 기준을 넘은 날이 N일 이어진 날부터 정지로 본다(처음 넘은 날부터 N거래일째에 체결). 그 전에 기준 아래로 내려오면 취소되고, 기다리는 동안은 규칙대로 매매한다. 없으면 넘은 날 바로 정지.
+const brakeFlags = (px, b, tr) => { let c = 0; return brakeSeries(px, b, tr).map(v => (c = v > b.th ? c + 1 : 0) >= (b.d || 1)); };
+const brakeNeed = b => b.n + (b.d || 1);
 // off[i] = 정지 중인 날. 정지가 시작되는 날 0% 주문을 내고, 정지 중의 신호는 체결하지 않고 목표만 기억하며, 풀리는 날 기억한 목표로 되돌린다.
-// 정지와 무관한 날의 이벤트는 그대로라서, 한 번도 정지하지 않으면 결과가 원래와 똑같다. 정지·해제 주문은 기본 지연·종가.
-function brakeEvents(evs, off, init) {
+// 정지와 무관한 날의 이벤트는 그대로라서, 한 번도 정지하지 않으면 결과가 원래와 똑같다. 정지·해제 주문은 기본 지연·종가. d 를 주면 정지 주문만 그 지연을 쓴다(탈출 지연을 정했을 때 1).
+function brakeEvents(evs, off, init, d) {
   const n = off.length, out = evs.map(e => ({ ...e, f: Array(n).fill(false) })), f = Array(n).fill(false), q = Array(n); let base = init, was = false;
   for (let i = 0; i < n; i++) {
     let e = null; for (const ev of evs) if (ev.f[i]) e = ev.q ? ev.q[i] : ev;
     if (e) base = e.t;
-    if (off[i] && !was) { f[i] = true; q[i] = { t: 0, d: null, fill: 'c', rk: 0, dir: 'bk', label: '비상 정지 → 0% (종가)' }; }
+    if (off[i] && !was) { f[i] = true; q[i] = { t: 0, d: d || null, fill: 'c', rk: 0, dir: 'bk', label: '비상 정지 → 0% (종가)' }; }
     else if (!off[i] && was) { if (base > 0) { f[i] = true; q[i] = { t: base, d: null, fill: 'c', rk: 0, dir: 'bk', label: '비상 정지 해제 → ' + +(base * 100).toFixed(2) + '% (종가)' }; } }
     else if (!off[i]) evs.forEach((ev, k) => { out[k].f[i] = ev.f[i]; });
     was = off[i];
@@ -277,4 +279,4 @@ function statsLite(e, yrs) {
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
-if (typeof module !== 'undefined') module.exports = { synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
+if (typeof module !== 'undefined') module.exports = { synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };

@@ -67,7 +67,7 @@ object AlertJob {
         val th = optFiniteDouble(b, "th", 0.4)
         val init = optFiniteDouble(b, "init", 1.0)
         if (n < 2 || !(th > 0.0) || !init.isFinite()) throw IllegalArgumentException("bk")
-        return AlertRules.BrakeCfg(n, th, init, b.optString("s", ""), if (b.optString("ty", "hv") == "atr") "atr" else "hv")
+        return AlertRules.BrakeCfg(n, th, init, b.optString("s", ""), if (b.optString("ty", "hv") == "atr") "atr" else "hv", null, max(0, b.optInt("d", 0)))
     }
 
     /** 고점 대비 하락 차단 설정. 필드가 없으면(끔) null. */

@@ -279,6 +279,16 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     const a = fresh({ android: true, settings: { rules: RB, ...A } }); await a.ready(); a.el('alOn').checked = true; a.sent.length = 0; a.ev('alPush(true)'); const b = JSON.parse(a.sent.at(-1)).bk; ok(b.ty === 'atr' && b.n === 30 && near(b.th, .028), '알림 설정에 ATR', b);
   }
 
+  console.log('4-6) 비상 정지 탈출 지연');
+  {
+    const RB = [{ on: true, n: 40, up: '100', dn: '0', fu: 'o', fd: 'o' }, { on: true, n: 120, up: '100', dn: '100' }], A = { bkon: true, bky: 'atr', bkn: '30', bkt: '2.8' }, tot = p => p.ev('_last[0][0].st.tot');
+    const p = fresh({ settings: { rules: RB, ...A, bkd: '15' } }); await p.ready(); const r = await three(p, 'GLD'); ok(r.same, '탈출 지연 15일: 세 경로가 같음', r); p.el('alt').value = ''; await p.ev('run()'); const t15 = tot(p), first = q => q.ev("_last[1][_last[2].trades.find(t=>/^비상 정지 → /.test(t.rule)).i]");
+    const d15 = first(p); ok(/\(15일째 탈출\)/.test(p.el('ctx').innerHTML), '설정 요약에 표시', p.el('ctx').innerHTML);
+    p.el('bkd').value = ''; await p.ev('run()'); const t0 = tot(p), d0 = first(p); p.el('bkd').value = '1'; await p.ev('run()'); ok(tot(p) === t0 && t15 !== t0, '비움 = 1일(기본 지연 1), 15일은 결과가 다름'); const gap = p.ev(`_last[1].indexOf('${d15}')-_last[1].indexOf('${d0}')`); ok(gap >= 14, '15일 지연은 14거래일 이상 늦게 탈출', [d0, d15, gap]);
+    p.el('bkd').value = '0'; await p.ev('run()'); ok(/탈출 지연/.test(p.el('err').textContent), '0 이면 안내', p.el('err').textContent);
+    const a = fresh({ android: true, settings: { rules: RB, ...A, bkd: '3' } }); await a.ready(); a.el('alOn').checked = true; a.sent.length = 0; a.ev('alPush(true)'); ok(JSON.parse(a.sent.at(-1)).bk.d === 3 && a.el('bkd').value === '3', '알림 설정에 탈출 지연');
+  }
+
   console.log('4-9) 레버리지 ETF 상장 전 추정치');
   {
     const mk = x => { const p = fresh({ settings: { rules: OPEN, ...x } }); p.M.first.TECL = '2017-03-01'; const o = p.M.rows; p.M.rows = (s, a, b) => s === '^IRX' ? o(s, a, b).map(r => [r[0], 3, 3]) : o(s, a, b); return p; };

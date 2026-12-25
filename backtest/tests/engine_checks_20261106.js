@@ -58,6 +58,12 @@ console.log('4-3) ATR 비상 정지 지표');
 {for(let t=0;t<100;t++){const N=60+Math.floor(rnd()*200),n=2+Math.floor(rnd()*40);let a=100;const px=[],tr=[];for(let i=0;i<N;i++){a*=1+(rnd()-.5)*.05;px.push(a);tr.push(rnd()<.1?undefined:rnd()*.06)}
   const th=.01+rnd()*.04,v=E.atrSeries(px,tr,n),fl=E.brakeFlags(px,{ty:'atr',n,th},tr);let good=true;for(let i=0;i<N;i++){let w=NaN;if(i>=n){w=0;for(let j=0;j<n;j++){const k=i-j;w+=(tr[k]===undefined?Math.abs(px[k]-px[k-1])/px[k-1]:tr[k])/n}}if(i<n?!Number.isNaN(v[i])||fl[i]:!close(v[i],w,1e-9)||fl[i]!==(v[i]>th))good=false}ok(good,'atrSeries 가 독립 구현과 다름',{t,n})}
  const px=Array.from({length:80},(_,i)=>100+Math.sin(i)*5);ok(E.brakeFlags(px,{n:10,th:.3}).every((x,i)=>x===E.brakeFlags(px,{ty:'hv',n:10,th:.3})[i]),'지표를 안 적으면 HV')}
+console.log('4-4) 비상 정지 탈출 지연');
+{let cut=0;for(let t=0;t<150;t++){const N=150+Math.floor(rnd()*200),n=3+Math.floor(rnd()*10),d=1+Math.floor(rnd()*8);let a=100;const px=[];for(let i=0;i<N;i++){a*=1+(rnd()-.49)*(i%60<40?.02:.07);px.push(a)}
+  const th=.25+rnd()*.3,raw=E.hvSeries(px,n).map(v=>v>th),f=E.brakeFlags(px,{n,th,d});ok(f.every((x,i)=>{let w=true;for(let j=0;j<d;j++)if(!raw[i-j])w=false;return x===w}),'N일 연속일 때만 정지',{t,d});raw.forEach((x,i)=>{if(x&&!f[i]&&!raw[i+1])cut++});
+  const ds=mkDates(N),R=E.ruleFlags(px,{ty:'ma',n:10}),evs=[{f:R.up,t:1,d:1,fill:'c'},{f:R.dn,t:0,d:1,fill:'c'}],S=E.simulateTargets(ds,px,null,E.brakeEvents(evs,f,1,1),{delay:3,init:1,cashRate:0,tax:0,fee:0});let good=true;for(let i=1;i<N;i++)if(f[i-1]&&f[i]&&S.w[i]>1e-12)good=false;ok(good,'처음 넘은 날부터 N거래일째에 0% (기본 지연과 무관, 바로 다음 날 풀리면 취소)',{t,d});
+  ok(E.brakeFlags(px,{n,th}).every((x,i)=>x===raw[i])&&E.brakeNeed({n,th})===n+1&&E.brakeNeed({n,th,d})===n+d,'지연을 비우면 바로 정지, 필요 일수')}
+ ok(cut>50,'취소되는 경우가 있어야 검사가 의미 있음',cut)}
 console.log('4-9) 레버리지 상장 전 추정 시세');
 {for(let t=0;t<50;t++){const N=300,ds=mkDates(N),cut=50+Math.floor(rnd()*200),lev=2+t%2;let a=100;const base=ds.map(d=>[d,a*=1+(rnd()-.49)*.03]),rate=ds.filter((_,i)=>i%3===0).map((d,i)=>[d,i%7]);
   // 독립 구현: 앞에서부터 곱해 만든 지수를 상장일 종가에 맞춤
