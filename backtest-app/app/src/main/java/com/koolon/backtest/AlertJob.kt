@@ -13,7 +13,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.math.max
 
-/** 미국장 마감 후 종가 기준으로 규칙(이평선·ROC·HV) 신호와 HV 비중조절 목표, 고점 대비 하락 차단을 계산해 알림을 띄운다 (엔진과 같은 규칙). */
+/** 미국장 마감 후 종가 기준으로 규칙(이평선·ROC·HV) 신호와 HV 비중조절 목표, 비상 정지, 고점 대비 하락 차단을 계산해 알림을 띄운다 (엔진과 같은 규칙). */
 object AlertJob {
     const val PREF = "alert"
     val ET: ZoneId = AlertRules.ET
@@ -61,6 +61,15 @@ object AlertJob {
         return AlertRules.HvCfg(n, vol, lev, step, init, h.optString("s", ""))
     }
 
+    private fun parseBrake(c: JSONObject): AlertRules.BrakeCfg? {
+        val b = c.optJSONObject("bk") ?: return null
+        val n = b.optInt("n", 252)
+        val th = optFiniteDouble(b, "th", 0.4)
+        val init = optFiniteDouble(b, "init", 1.0)
+        if (n < 2 || !(th > 0.0) || !init.isFinite()) throw IllegalArgumentException("bk")
+        return AlertRules.BrakeCfg(n, th, init, b.optString("s", ""))
+    }
+
     /** 고점 대비 하락 차단 설정. 필드가 없으면(끔) null. */
     private fun parsePk(c: JSONObject): AlertRules.PkCfg? {
         val p = c.optJSONObject("pk") ?: return null
@@ -86,16 +95,17 @@ object AlertJob {
             val always = c.optBoolean("always", false) || test
             val parsedRules = parseRules(c.getJSONArray("rules"))
             val hv = parseHv(c)
+            val bk = parseBrake(c)
             val pk = parsePk(c)
-            if (parsedRules.isEmpty() && hv == null && pk == null) return R.DONE
-            val maxN = max(2, AlertRules.need(parsedRules, hv, pk))
+            if (parsedRules.isEmpty() && hv == null && bk == null && pk == null) return R.DONE
+            val maxN = max(2, AlertRules.need(parsedRules, hv, bk, pk))
 
             val nowEt = ZonedDateTime.now(ET)
             val targetDate = AlertRules.lastClosedEt(nowEt)
             val targetDateStr = targetDate.toString()
             val endDate = if (test) nowEt.toLocalDate().toString() else targetDateStr
-            // HV 비중조절과 하락 차단은 백테스트 시작일부터 상태를 이어 계산하므로 그 앞 워밍업까지 받는다
-            val startDate = (hv?.start ?: pk?.start)?.let { try { LocalDate.parse(it) } catch (e: Exception) { null } }
+            // HV 비중조절·비상 정지·하락 차단은 백테스트 시작일부터 목표 비중을 이어 계산하므로 그 앞 워밍업까지 받는다
+            val startDate = (hv?.start ?: bk?.start ?: pk?.start)?.let { try { LocalDate.parse(it) } catch (e: Exception) { null } }
             val origin = if (startDate != null && startDate.isBefore(targetDate)) startDate else targetDate
             val from = origin.minusDays((maxN * 1.6).toLong() + 30).toString()
 
@@ -125,7 +135,7 @@ object AlertJob {
             val lastAlertDate = prefs.getString("lastAlertDate", null)
             if (AlertRules.shouldSkipDuplicate(test, barDate, lastAlertDate)) return R.DONE
 
-            val result = AlertRules.evaluate(dates, px, parsedRules, delay, hv, pk)
+            val result = AlertRules.evaluate(dates, px, parsedRules, delay, hv, bk, pk)
             if (result.winner == null && !always) return R.DONE
             val title = AlertRules.formatTitle(trd, result)
             val text = AlertRules.formatBody(sig, alt, barDate, result, test)

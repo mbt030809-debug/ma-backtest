@@ -187,7 +187,7 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     p.ev("RULES[0].ty='hv';RULES[0].th=''"); await p.ev('run()'); ok(/기준값/.test(p.el('err').textContent), 'HV 기준값이 비면 안내', p.el('err').textContent);
   }
 
-  console.log('4-3) 고점 대비 하락 차단: run = sweep = prepScan, 표시, 저장, 결과 비교값');
+  console.log('4-5) 고점 대비 하락 차단: run = sweep = prepScan, 표시, 저장, 결과 비교값');
   {
     const PK = { pkon: true, pkn: '60', pks: '15', pkb: '7.5' }, MA = [{ on: true, n: 40, up: '100', dn: '0' }], MAO = [{ on: true, n: 40, up: '100', dn: '50', fu: 'o', dd: '2' }, { on: true, ty: 'roc', n: 120, up: '70', dn: '' }];
     const cases = { '차단': [{ rules: [{ on: true, n: 120, up: '100', dn: '' }], ...PK }], '이평선 + HV 비중조절 + 차단(시가·지연)': [{ rules: MAO, hvon: true, hvt: '150', hvn: '5', hvl: '3', hvs: '10', ...PK }, 1] };
@@ -222,6 +222,47 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     // 매도 안 하는 조합 제외: 차단이 있으면 모든 조합이 팔 수 있다
     { const w = fresh({ settings: { rules: [{ on: true, n: 40, up: '100', dn: '', na: '40', nb: '60', nc: '20' }], nohold: true, ...PK } }); await w.ready(); await w.ev('sweep()'); await until(() => /^완료/.test(w.el('swinfo').textContent) || /없어/.test(w.el('swerr').textContent), '차단 + 제외'); ok(/^완료/.test(w.el('swinfo').textContent) && w.ev('_swrows.length') === 2, '차단을 켜면 하향 신호가 없는 조합도 제외하지 않음', w.el('swerr').textContent);
       w.ev('applyRow(_swrows[0])'); await w.ev('runP'); ok(near(w.ev('_last[0][0].st.tot'), w.ev('_swrows[0].tot')), '차단: 행 적용 = 일반 실행'); }
+  }
+
+  console.log('4-3) HV 칸 설명: 기준 매매와 비중조절 구분, 지금 HV 값');
+  {
+    const p = fresh({ settings: { hvon: true, hvt: '25', rules: [{ on: true, ty: 'hv', th: '25', n: 20, up: '0', dn: '100' }] } }); await p.ready(); p.ev('syncHv();renderRules()');
+    const v = p.ev('(()=>{const r=pxRead("QQQ").rows.filter(x=>x[0]<=lastClosed()).map(x=>x[1]);return hvSeries(r,20).at(-1)})()'), t = +(v * 100).toFixed(1), h = p.el('hvHint').innerHTML, c = p.el('rulesBox').innerHTML;
+    ok(near(p.ev('hvNow(20)'), v), '지금 HV = 전체 시세로 구한 마지막 HV', v);
+    ok(h.includes('HV가 8.3% 이하') && h.includes(t + '%') && h.includes(Math.round(Math.min(1, .25 / 3 / v) * 100) + '%') && /⚠/.test(h), '비중조절: 상한 8.3%·지금 배수·경고', h);
+    ok(c.includes('HV 기준 매매') && c.includes('지금 HV20 <b>' + t + '%</b>') && c.includes(v > .25 ? '주식 0% 쪽' : '주식 100% 쪽'), '규칙: 지금 HV 와 해당 비중', c.match(/지금 HV[^<]*<b>.{0,80}/));
+    p.el('hvt').value = '50'; p.ev('syncHv()'); ok(!/⚠/.test(p.el('hvHint').innerHTML), '목표 50% 는 경고 없음'); p.el('hvt').value = ''; p.ev('syncHv()'); ok(p.el('hvHint').innerHTML === '', '값이 비면 설명도 비움');
+    p.el('sig').value = 'NONE'; p.el('hvt').value = '50'; p.ev('syncHv()'); ok(/16.7% 이하/.test(p.el('hvHint').innerHTML) && !/지금/.test(p.el('hvHint').innerHTML), '저장된 시세가 없으면 상한만 표시');
+  }
+
+  console.log('4-4) 비상 정지: run = sweep = prepScan, 정지가 없으면 끈 것과 같음');
+  {
+    const RB = [{ on: true, n: 40, up: '100', dn: '0', fu: 'o', fd: 'o' }, { on: true, n: 120, up: '100', dn: '100' }], base = fresh({ settings: { rules: RB } }); await base.ready(); const h = base.ev('(()=>{const r=pxRead("QQQ").rows.filter(x=>x[0]>="2014-01-02").map(x=>x[1]),v=hvSeries(r,5).filter(x=>x>0).sort((a,b)=>a-b);return v[Math.floor(v.length*.6)]})()');
+    for (const [nm, x] of [['비상 정지', {}], ['비상 정지 + HV 비중조절', { hvon: true, hvt: '150', hvn: '5', hvs: '5' }]]) {
+      const p = fresh({ settings: { rules: RB, bkon: true, bkn: '5', bkt: String(h * 100), ...x } }); await p.ready(); const r = await three(p, 'GLD'); ok(r.same, nm + ': 세 경로가 같음', r); p.el('alt').value = ''; await p.ev('run()');
+      const T = p.ev('_last[2].trades.map(t=>t.rule)'); ok(T.some(t => /^비상 정지 → 0%/.test(t)) && T.some(t => /^비상 정지 해제 → /.test(t)) && /비상 정지/.test(p.el('sigBox').innerHTML) && /비상 정지 HV5/.test(p.el('ctx').innerHTML), nm + ': 정지·해제 체결과 상태 표시', [[...new Set(T)], p.el('sigBox').innerHTML.slice(0, 160), p.el('ctx').innerHTML]); }
+    const q = fresh({ settings: { rules: RB, bkon: true, bkn: '252', bkt: '500' } }); await q.ready(); await base.ev('run()'); await q.ev('run()'); ok(['tot', 'mdd', 'sh'].every(k => q.ev('_last[0][0].st.' + k) === base.ev('_last[0][0].st.' + k)), '한 번도 정지하지 않으면 끈 결과와 똑같음'); q.ev('syncHv()'); ok(/정상/.test(q.el('bkHint').innerHTML), '정상 상태 안내', q.el('bkHint').innerHTML);
+    ok(fresh({ settings: { rules: RB } }).el('bkon').checked === false, '옛 설정에서는 꺼져 있음'); q.el('bkt').value = ''; await q.ev('run()'); ok(/비상 정지 값/.test(q.el('err').textContent), '기준이 비면 안내', q.el('err').textContent);
+    const a = fresh({ android: true, settings: { rules: RB, bkon: true } }); await a.ready(); a.el('alOn').checked = true; a.sent.length = 0; a.ev('alPush(true)'); const c = JSON.parse(a.sent.at(-1)); ok(c.bk.n === 252 && near(c.bk.th, .4) && c.bk.init === 1 && c.bk.s === '2014-01-02' && !c.hv, '알림 설정에 비상 정지 항목', c.bk);
+  }
+
+  console.log('4-6) 비상 정지 + 고점 대비 하락 차단: run = sweep = prepScan, 표시, 저장, 결과 비교값');
+  {
+    const RB = [{ on: true, n: 40, up: '100', dn: '50', fu: 'o', dd: '2' }, { on: true, ty: 'roc', n: 120, up: '70', dn: '' }], b0 = fresh({ settings: { rules: RB } }); await b0.ready(); const [th, th5] = b0.ev('(()=>{const r=pxRead("QQQ").rows.filter(x=>x[0]>="2014-01-02").map(x=>x[1]),v=hvSeries(r,5).filter(x=>x>0).sort((a,b)=>a-b);return[.65,.5].map(q=>v[Math.floor(v.length*q)])})()');
+    const BP = { bkon: true, bkn: '5', bkt: String(th * 100), pkon: true, pkn: '60', pks: '15', pkb: '7.5' };
+    for (const [nm, x] of [['정지 + 차단', {}], ['정지 + 차단 + HV 비중조절', { hvon: true, hvt: '150', hvn: '5', hvl: '3', hvs: '10' }]]) {
+      const p = fresh({ settings: { rules: RB, ...BP, ...x } }); await p.ready(); const r = await three(p, 'GLD'); ok(r.same, nm + ': 세 경로가 같음', r); p.el('alt').value = ''; await p.ev('run()');
+      const T = p.ev('_last[2].trades.map(t=>t.rule)'), box = p.el('sigBox').innerHTML, lg = p.el('lg').innerHTML; ok([/^비상 정지 → 0%/, /^비상 정지 해제 → /, /^고점 대비 15% 하락 → 0%/, /^고점 대비 7\.5% 이내 회복 → /].every(re => T.some(t => re.test(t))), nm + ': 두 장치의 매도와 복귀 체결이 모두 있음', [...new Set(T)]);
+      ok(/비상 정지/.test(box) && /고점 대비 -?\d+\.\d%/.test(box) && !!x.hvon === /오늘 목표 비중 \d+%/.test(box) && /mk:RK/.test(lg) && /mk:RP/.test(lg), nm + ': 신호 상자와 범례에 두 장치가 모두 나옴', [box.slice(0, 300), lg]);
+      const full = r.a.tot; for (const id of ['bkon', 'pkon']) { p.el(id).checked = false; await p.ev('run()'); ok(!near(p.ev('_last[0][0].st.tot'), full), `${nm}: ${id} 만 꺼도 결과가 달라짐`); p.el(id).checked = true; }
+      const fp = () => [p.ev('altFp()'), p.ev('baseFp()')], f0 = fp(); for (const id of ['bkt', 'pks']) { const v = p.el(id).value; p.el(id).value = '33'; ok(fp().every((y, i) => y !== f0[i]), `${nm}: ${id} 를 바꾸면 저장된 결과 비교값이 달라짐`); p.el(id).value = v; }
+      p.ev('save();syncCtx()'); ok(/비상 정지 HV5/.test(p.el('ctx').innerHTML) && /고점 대비 -15%/.test(p.el('ctx').innerHTML) && /비상 정지도/.test(p.el('sw3hint').textContent) && /사용 중/.test(p.el('sw4hint').textContent), nm + ': 설정 요약과 안내'); const q = open({ M: p.M, now: '2026-12-23T22:00:00Z', ls: p.ls, idb: p.idb }); await sleep(60); ok(q.el('bkon').checked && q.el('pkon').checked && q.el('bkn').value === '5' && q.el('pkn').value === '60', nm + ': 다시 열어도 유지'); }
+    b0.el('bkon').checked = b0.el('pkon').checked = true; ok(b0.ev('needDays()') === 253, '준비 일수 = 둘 중 긴 쪽(비상 정지 252일 + 1)', b0.ev('needDays()'));
+    // 규칙 없이 비상 정지만 켠 경우: 엔진이 신호를 내므로 알림을 멈추지 않는다(초기 비율 0% 는 멈춤)
+    const a = fresh({ android: true, settings: { rules: [], ...BP, bkt: String(th5 * 100), pkon: false } }); await a.ready(); a.el('alOn').checked = true; const put = () => { a.sent.length = 0; a.ev('alPush(true)'); return JSON.parse(a.sent[0] || 'null'); };
+    ok(!a.el('err').textContent && a.ev('_last[2].trades.some(t=>/^비상 정지 → 0%/.test(t.rule))'), '규칙 없이 비상 정지만 켜도 백테스트에 매매가 있음', a.el('err').textContent); let c = put(); ok(c.on === true && !('paused' in c) && c.bk.init === 1 && !('pk' in c), '비상 정지만 켜면 계속 알림', c);
+    a.el('init').value = '0'; c = put(); ok(c.on === false && c.paused === true && /초기 주식 비율이 0%/.test(a.el('alSt').textContent), '비상 정지만 켜고 초기 비율이 0%면 멈추고 이유 표시', [c, a.el('alSt').textContent]); a.el('init').value = '100';
+    a.el('hvon').checked = a.el('pkon').checked = true; c = put(); ok(Object.keys(c).slice(-4).join() === 'rules,hv,bk,pk', '알림 설정 순서: hv, bk, pk', c);
   }
 
   console.log('5) 미납 세금 표시');

@@ -77,6 +77,12 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
   await p.check('#pkon');await p.evaluate(()=>{Object.assign(RULES[0],{na:'50',nb:'90',nc:'20'});renderSwRules();save()});await p.click('#sw');await wf(p,()=>/완료/.test(document.getElementById('swinfo').textContent),60000);await p.waitForTimeout(500);
   const top=await p.evaluate(()=>{const r=window._swrows[0];return[r.tot,r.mdd,r.ca,window._swrows.length]});await p.click('#swt tr.swr');await p.waitForTimeout(2000);const run=await p.evaluate(()=>{const o=window._last[0][0];return[o.st.tot,o.st.mdd,o.st.ca]});ok(top[3]===3&&run.every((v,i)=>Math.abs(v-top[i])<1e-12),'결과 행 적용 → 일반 실행과 같은 값',{run,top});
   await p.fill('#pkb','8');await p.click('#run');await p.waitForTimeout(800);ok(/고점 대비 하락 차단: 복귀 기준/.test(await p.textContent('#err')),'복귀 기준이 매도 기준 이상이면 안내');ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
+ console.log('T) 비상 정지 + 고점 대비 하락 차단을 함께 켜기');
+ {const p=await mkPage();await base(p);await single(p,[{n:60,up:'100',dn:'0'},{n:150,up:'100',dn:''}]);await p.click('#run');await wf(p,()=>window._last,30000);await p.waitForTimeout(800);
+  const th=await p.evaluate(()=>{const v=hvSeries(pxRead('QQQ').rows.filter(r=>r[0]>='2014-01-01').map(r=>r[1]),20).filter(x=>x>0).sort((a,b)=>a-b);return(v[Math.floor(v.length*.8)]*100).toFixed(2)});
+  await p.fill('#bkn','20');await p.fill('#bkt',th);await p.check('#bkon');await p.fill('#pkn','60');await p.fill('#pks','8');await p.fill('#pkb','4');await p.check('#pkon');await cmpSweep(p,'정지 + 차단');
+  await allTr(p);const r=await p.evaluate(()=>({rl:[...document.querySelectorAll('#trd2 tr')].slice(1).map(r=>r.cells[4].textContent),lg:document.getElementById('lg').innerText,box:document.getElementById('sigBox').innerText}));
+  ok([/^비상 정지 → 0%/,/^고점 대비 8% 하락 → 0%/].every(re=>r.rl.some(x=>re.test(x)))&&/비상 정지/.test(r.lg)&&/■ 고점 대비 하락 차단/.test(r.lg)&&/비상 정지/.test(r.box)&&/고점 대비 -?\d+\.\d%/.test(r.box)&&p.errs.length===0,'두 카드를 함께 켜면 거래표·범례·신호 상자에 둘 다 나옴',{...r,rl:[...new Set(r.rl)],errs:p.errs});await p.close()}
  console.log('G) HV 비중조절 스윕 — 조합 수·HV조절 열·1위 행 적용 시 일반 실행과 일치');
  {const p=await mkPage();await base(p);await p.fill('#s','2012-01-02');
   await p.evaluate(()=>{RULES[0].na='50';RULES[0].nb='90';RULES[0].nc='20';RULES[1].na='150';RULES[1].nb='250';RULES[1].nc='50';renderSwRules();save()});
