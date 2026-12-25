@@ -67,7 +67,7 @@ object AlertJob {
         val th = optFiniteDouble(b, "th", 0.4)
         val init = optFiniteDouble(b, "init", 1.0)
         if (n < 2 || !(th > 0.0) || !init.isFinite()) throw IllegalArgumentException("bk")
-        return AlertRules.BrakeCfg(n, th, init, b.optString("s", ""))
+        return AlertRules.BrakeCfg(n, th, init, b.optString("s", ""), if (b.optString("ty", "hv") == "atr") "atr" else "hv")
     }
 
     /** 고점 대비 하락 차단 설정. 필드가 없으면(끔) null. */
@@ -135,7 +135,15 @@ object AlertJob {
             val lastAlertDate = prefs.getString("lastAlertDate", null)
             if (AlertRules.shouldSkipDuplicate(test, barDate, lastAlertDate)) return R.DONE
 
-            val result = AlertRules.evaluate(dates, px, parsedRules, delay, hv, bk, pk)
+            var brake = bk
+            if (bk != null && bk.ty == "atr") { // ATR 은 고가·저가가 필요해 하루 가격 범위를 따로 받는다
+                val ta = JSONArray(Yahoo.prices("TR:$sig", from, endDate, 10000, 15000).first)
+                val tm = HashMap<String, Double>(ta.length())
+                for (i in 0 until ta.length()) ta.getJSONArray(i).let { tm[it.getString(0)] = it.optDouble(1, Double.NaN) }
+                if (!test && !tm.containsKey(barDate)) return R.RETRY
+                brake = bk.withTr(DoubleArray(dates.size) { tm[dates[it]] ?: Double.NaN })
+            }
+            val result = AlertRules.evaluate(dates, px, parsedRules, delay, hv, brake, pk)
             if (result.winner == null && !always) return R.DONE
             val title = AlertRules.formatTitle(trd, result)
             val text = AlertRules.formatBody(sig, alt, barDate, result, test)

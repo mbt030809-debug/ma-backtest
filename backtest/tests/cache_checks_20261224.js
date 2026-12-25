@@ -18,6 +18,7 @@ function market() {
       const t = d.toISOString().slice(0, 10); if (t > last) break;
       if (d.getUTCDay() % 6 === 0 || M.holidays.has(t)) continue; i++;
       if (t < s || t < (M.first[sym] || '')) continue;
+      if (sym.startsWith('TR:')) { out.push([t, .022 + .012 * Math.sin(i / 60), null]); continue; }
       const v = sym === '^VIX' ? 20 + 6 * Math.sin(i / 17) : 100 * Math.exp(.0002 * i + .25 * Math.sin(i / (23 + seed % 19)) + .04 * Math.sin(i * 1.7 + seed)) * (M.scale[sym] || 1);
       const o = v * (1 + .012 * Math.sin(i * 2.3 + seed));
       out.push(M.noOpen.has(sym) ? [t, v] : [t, v, (M.gapOpen[sym] || (() => false))(t) ? null : o]);
@@ -265,6 +266,19 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     a.el('hvon').checked = a.el('pkon').checked = true; c = put(); ok(Object.keys(c).slice(-4).join() === 'rules,hv,bk,pk', '알림 설정 순서: hv, bk, pk', c);
   }
 
+  console.log('4-5) ATR 비상 정지: run = sweep = prepScan, 지표 바꾸기');
+  {
+    const RB = [{ on: true, n: 40, up: '100', dn: '0', fu: 'o', fd: 'o' }, { on: true, n: 120, up: '100', dn: '100' }], A = { bkon: true, bky: 'atr', bkn: '30', bkt: '2.8' };
+    const p = fresh({ settings: { rules: RB, ...A } }); await p.ready(); const r = await three(p, 'GLD'); ok(r.same, 'ATR 정지: 세 경로가 같음', r); p.el('alt').value = ''; await p.ev('run()');
+    const T = p.ev('_last[2].trades.map(t=>t.rule)'), at = p.ev('_last[0][0].st.tot'); ok(T.some(t => /^비상 정지 → 0%/.test(t)) && T.some(t => /^비상 정지 해제 → /.test(t)) && /ATR30/.test(p.el('sigBox').innerHTML) && /비상 정지 ATR30>2.8%/.test(p.el('ctx').innerHTML), '정지·해제 체결, ATR 표시', p.el('ctx').innerHTML);
+    const want = p.ev('(()=>{const x=pxRead("TR:QQQ").rows.filter(r=>r[0]<=lastClosed()).slice(-30).map(r=>r[1]);return x.reduce((a,b)=>a+b,0)/30})()'); p.ev('syncHv()'); ok(near(p.ev('_last[2].now.bk.v'), want) && near(p.ev('atrNow(30)'), want, 1e-9) && /지금 ATR30/.test(p.el('bkHint').innerHTML), '지금 ATR = 최근 30일 하루 범위 평균', [want, p.el('bkHint').innerHTML]);
+    const c = p.calls('TR:QQQ'); await p.ev('run()'); ok(c === 1 && p.calls('TR:QQQ') === 1, '하루 범위는 한 번만 받음', c);
+    p.el('bky').value = 'hv'; p.ev('bkSwitch()'); ok(p.el('bkn').value === '252' && p.el('bkt').value === '40' && /HV/.test(p.el('bktL').textContent), 'HV 로 바꾸면 HV 값'); await p.ev('run()'); ok(p.ev('_last[0][0].st.tot') !== at, '지표를 바꾸면 결과가 달라짐');
+    p.el('bky').value = 'atr'; p.ev('bkSwitch();save()'); ok(p.el('bkn').value === '30' && p.el('bkt').value === '2.8', 'ATR 로 되돌리면 쓰던 값'); const q = open({ M: p.M, now: '2026-12-23T22:00:00Z', ls: p.ls, idb: p.idb }); await sleep(60); ok(q.el('bky').value === 'atr' && q.el('bkn').value === '30' && /ATR/.test(q.el('bktL').textContent), '다시 열어도 유지');
+    const h = fresh({ settings: { rules: RB, bkon: true, bkn: '252', bkt: '40' } }); await h.ready(); ok(h.el('bky').value === 'hv' && h.calls('TR:QQQ') === 0, '옛 설정은 HV 그대로, 하루 범위를 받지 않음'); h.el('bky').value = 'atr'; h.ev('bkSwitch()'); ok(h.el('bkn').value === '160' && h.el('bkt').value === '3.3', 'ATR 기본값 160일·3.3%');
+    const a = fresh({ android: true, settings: { rules: RB, ...A } }); await a.ready(); a.el('alOn').checked = true; a.sent.length = 0; a.ev('alPush(true)'); const b = JSON.parse(a.sent.at(-1)).bk; ok(b.ty === 'atr' && b.n === 30 && near(b.th, .028), '알림 설정에 ATR', b);
+  }
+
   console.log('4-9) 레버리지 ETF 상장 전 추정치');
   {
     const mk = x => { const p = fresh({ settings: { rules: OPEN, ...x } }); p.M.first.TECL = '2017-03-01'; const o = p.M.rows; p.M.rows = (s, a, b) => s === '^IRX' ? o(s, a, b).map(r => [r[0], 3, 3]) : o(s, a, b); return p; };
@@ -500,6 +514,12 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     p.ev("renderSigs({sigs:[{si:0,day:1,d:1,t:1,label:'이평1 5일↑ → 100% (시가)',fill:'o',st:'x',w0:0},{si:2,day:3,d:1,t:0,label:'이평1 5일↓ → 0% (종가)',fill:'c',st:'p'}],trades:[{si:0,i:1,asset:'X',fill:'c'}],now:null},['2026-12-21','2026-12-22','2026-12-23'],[0,1,1])"); const h = p.el('sigBox').innerHTML;
     ok(/오전 6:00 종가 <span class="by">매수/.test(h) && !/시가 <span/.test(h), '시가 주문이 종가로 체결되면 최근 신호도 종가와 종가 시각', h); ok((h.match(/휴장이면 다음 거래일/g) || []).length === 1, '예정 체결에만 휴장 안내');
   }
+  }
+  console.log('9) 하루 가격 범위(TR) 서버 변환');
+  {
+    const res = { timestamp: [0, 1, 2, 3, 4].map(i => Date.parse('2026-12-07T14:30:00Z') / 1000 + i * 86400), indicators: { quote: [{ close: [100, 100, null, 110, 100], high: [101, 103, 999, null, 104], low: [99, 99, 1, 0, 101] }] } };
+    const r = spawnSync('python3', ['-B', '-c', 'import sys,json;sys.path.insert(0,sys.argv[1])\nimport server_20261030 as s\nprint(json.dumps(s.to_tr(json.loads(sys.argv[2]))))', DIR, JSON.stringify(res)], { encoding: 'utf8', timeout: 20000 });
+    if (r.error) console.log('  - python3 이 없어 건너뜀'); else { const [o, k] = JSON.parse(r.stdout || '[[],""]'); ok(k === 'tr' && o.length === 3 && near(o[0][1], .04) && near(o[1][1], .1) && near(o[2][1], 10 / 110) && o[0][0] === '2026-12-08', '범위 비율, 종가 없는 날 제외, 고저가 없으면 종가로 계산', r.stdout + r.stderr); }
   }
   console.log(bad ? `\n실패 ${bad} / ${n}` : `\n모든 캐시·화면 로직 검사 통과 (${n}개)`); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error('테스트 오류', e.stack); process.exit(2); });

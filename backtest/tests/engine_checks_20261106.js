@@ -54,6 +54,10 @@ console.log('4-2) 비상 정지 — 독립 구현과 일치, 정지가 없으면
   const A=E.simulateTargets(ds,px,null,src,oo),B=E.simulateTargets(ds,px,null,E.brakeEvents(src,E.brakeFlags(px,{n,th:9}),init),oo);ok(A.eq.every((v,i)=>v===B.eq[i])&&A.trades===B.trades,'정지가 없으면 결과가 원래와 똑같음',{t});
   const S=E.simulateTargets(ds,px,null,out,oo);let held=true;for(let i=oo.delay;i<N;i++){let all=true;for(let j=i-oo.delay;j<=i;j++)if(!off[j])all=false;if(all&&S.w[i]>1e-12)held=false}ok(held,'정지 중(체결 뒤)에는 주식 0%',{t})}
  ok(stops>100,'정지가 일어나야 검사가 의미 있음',stops);console.log('   정지',stops,'회')}
+console.log('4-3) ATR 비상 정지 지표');
+{for(let t=0;t<100;t++){const N=60+Math.floor(rnd()*200),n=2+Math.floor(rnd()*40);let a=100;const px=[],tr=[];for(let i=0;i<N;i++){a*=1+(rnd()-.5)*.05;px.push(a);tr.push(rnd()<.1?undefined:rnd()*.06)}
+  const th=.01+rnd()*.04,v=E.atrSeries(px,tr,n),fl=E.brakeFlags(px,{ty:'atr',n,th},tr);let good=true;for(let i=0;i<N;i++){let w=NaN;if(i>=n){w=0;for(let j=0;j<n;j++){const k=i-j;w+=(tr[k]===undefined?Math.abs(px[k]-px[k-1])/px[k-1]:tr[k])/n}}if(i<n?!Number.isNaN(v[i])||fl[i]:!close(v[i],w,1e-9)||fl[i]!==(v[i]>th))good=false}ok(good,'atrSeries 가 독립 구현과 다름',{t,n})}
+ const px=Array.from({length:80},(_,i)=>100+Math.sin(i)*5);ok(E.brakeFlags(px,{n:10,th:.3}).every((x,i)=>x===E.brakeFlags(px,{ty:'hv',n:10,th:.3})[i]),'지표를 안 적으면 HV')}
 console.log('4-9) 레버리지 상장 전 추정 시세');
 {for(let t=0;t<50;t++){const N=300,ds=mkDates(N),cut=50+Math.floor(rnd()*200),lev=2+t%2;let a=100;const base=ds.map(d=>[d,a*=1+(rnd()-.49)*.03]),rate=ds.filter((_,i)=>i%3===0).map((d,i)=>[d,i%7]);
   // 독립 구현: 앞에서부터 곱해 만든 지수를 상장일 종가에 맞춤

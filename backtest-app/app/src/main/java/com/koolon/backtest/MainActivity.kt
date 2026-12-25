@@ -97,7 +97,7 @@ class MainActivity : Activity() {
                         val (b, k) = Yahoo.prices(sym, u.getQueryParameter("start")!!, u.getQueryParameter("end")!!)
                         Triple(200, b, k)
                     } catch (e: Exception) {
-                        Triple(502, JSONObject().put("error", "$sym: ${e.message}").toString(), "")
+                        Triple(502, JSONObject().put("error", "${sym.removePrefix("TR:")}: ${e.message}").toString(), "")
                     }
                     return json(code, body, kind)
                 }
@@ -215,6 +215,6 @@ class MainActivity : Activity() {
             return "${k.monthValue}/${k.dayOfMonth}(${DOW[k.dayOfWeek.value - 1]}) ${if (k.hour < 12) "오전" else "오후"} $h12:${mm(k.minute)}" +
                 " (미국 동부 ${et.monthValue}/${et.dayOfMonth} ${mm(et.hour)}:${mm(et.minute)})"
         }
-        private val SYMBOL_OK = Regex("^[A-Z0-9.^=\\-]{1,15}$")
+        private val SYMBOL_OK = Regex("^(TR:)?[A-Z0-9.^=\\-]{1,15}$")
     }
 }

@@ -1,7 +1,7 @@
 """백테스트 서버: 정적 파일 + Yahoo Finance 프록시 (표준 라이브러리만 사용).
 실행: python3 server_20261030.py  ->  http://localhost:8000
 MOCK=1 로 실행하면 가짜 랜덤 데이터 사용(오프라인 테스트용)."""
-import json, os, random, re, time, urllib.request, urllib.parse
+import json, math, os, random, re, time, urllib.request, urllib.parse
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -37,7 +37,26 @@ def to_rows(res):
     return rows, kind
 
 
+def to_tr(res):
+    """Yahoo chart 결과 1개 → ([날짜, 하루 가격 범위 ÷ 전일 종가, None], 'tr'). ATR 비상 정지용. 고가·저가가 없으면 종가로 대신한다."""
+    ts = res.get("timestamp") or []
+    q0 = res["indicators"]["quote"][0] if ts else {}
+    none = [None] * len(ts)
+    rows, prev = [], None
+    for t, c, h, l in zip(ts, q0.get("close") or none, q0.get("high") or none, q0.get("low") or none):
+        if not c or c <= 0:
+            continue
+        h = max(h, c) if h and h > 0 else c
+        l = min(l, c) if l and l > 0 else c
+        if prev:
+            rows.append([time.strftime("%Y-%m-%d", time.gmtime(t)), max(h - l, abs(h - prev), abs(l - prev)) / prev, None])
+        prev = c
+    return rows, "tr"
+
+
 def yahoo(symbol, start, end):
+    tr = symbol.startswith("TR:")  # TR:종목 → 하루 가격 범위
+    symbol = symbol[3:] if tr else symbol
     p1 = int(time.mktime(time.strptime(start, "%Y-%m-%d")))
     p2 = int(time.mktime(time.strptime(end, "%Y-%m-%d"))) + 86400
     url = ("https://query1.finance.yahoo.com/v8/finance/chart/%s?period1=%d&period2=%d"
@@ -47,11 +66,18 @@ def yahoo(symbol, start, end):
         d = json.load(r)
     if not d["chart"].get("result"):
         raise ValueError((d["chart"].get("error") or {}).get("description", "데이터 없음"))
-    return to_rows(d["chart"]["result"][0])
+    return (to_tr if tr else to_rows)(d["chart"]["result"][0])
 
 
 def mock(symbol, start, end):
     rnd = random.Random(symbol)
+    if symbol.startswith("TR:"):  # 모의 하루 가격 범위: 0.8~3.8% 사이를 천천히 오르내림
+        d, e, i, out = date.fromisoformat(start), date.fromisoformat(end), 0, []
+        while d <= e:
+            if d.weekday() < 5:
+                out.append([d.isoformat(), 0.018 + 0.01 * math.sin(d.toordinal() / 160) + 0.01 * rnd.random(), None])
+            d += timedelta(days=1)
+        return out, "tr"
     if symbol == "^IRX":  # 모의 단기금리: 연 3%
         d, e, out = date.fromisoformat(start), date.fromisoformat(end), []
         while d <= e:
@@ -98,7 +124,7 @@ class H(BaseHTTPRequestHandler):
                 sym, s, e = q["symbol"][0].upper(), q["start"][0], q["end"][0]
                 if not sym:
                     raise ValueError("종목이 비었습니다")
-                if not re.fullmatch(r"[A-Z0-9.^=\-]{1,15}", sym):
+                if not re.fullmatch(r"(TR:)?[A-Z0-9.^=\-]{1,15}", sym):
                     raise ValueError("종목 코드가 올바르지 않습니다")
                 for d in (s, e):
                     time.strptime(d, "%Y-%m-%d")

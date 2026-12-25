@@ -12,8 +12,11 @@ import java.time.ZoneOffset
 /** Yahoo Finance 일봉 시세 (앱 화면과 매일 알림이 같이 사용). */
 object Yahoo {
     /** 반환: (JSON 시세, 종류) — 종류 adj=배당 재투자 반영 수정종가(총수익), close=가격만.
+     *  종목 앞에 "TR:" 를 붙이면 [날짜, 하루 가격 범위 ÷ 전일 종가, null] 과 종류 tr (ATR 비상 정지용).
      *  시간 제한(ms): 화면은 기본 20초, 알림 작업은 더 짧게(방송 수신 제한 시간 안에 끝내기 위해) */
-    fun prices(symbol: String, start: String, end: String, connectMs: Int = 20000, readMs: Int = 20000): Pair<String, String> {
+    fun prices(symbolIn: String, start: String, end: String, connectMs: Int = 20000, readMs: Int = 20000): Pair<String, String> {
+        val tr = symbolIn.startsWith("TR:")
+        val symbol = symbolIn.removePrefix("TR:")
         val p1 = LocalDate.parse(start).atStartOfDay().toEpochSecond(ZoneOffset.UTC)
         val p2 = LocalDate.parse(end).plusDays(1).atStartOfDay().toEpochSecond(ZoneOffset.UTC)
         val url = "https://query1.finance.yahoo.com/v8/finance/chart/${URLEncoder.encode(symbol, "utf-8")}" +
@@ -31,6 +34,7 @@ object Yahoo {
         val res = result.getJSONObject(0)
         val ts = res.optJSONArray("timestamp") ?: error("해당 기간 데이터 없음")
         val ind = res.getJSONObject("indicators")
+        if (tr) return trueRange(ts, ind.getJSONArray("quote").getJSONObject(0)).toString() to "tr"
         val adjArr = ind.optJSONArray("adjclose")?.getJSONObject(0)?.getJSONArray("adjclose")
         val adj = adjArr ?: ind.getJSONArray("quote").getJSONObject(0).getJSONArray("close")
         val kind = if (adjArr != null) "adj" else "close"
@@ -49,5 +53,20 @@ object Yahoo {
             out.put(JSONArray().put(d).put(a).put(o))
         }
         return out.toString() to kind
+    }
+
+    /** 하루 가격 범위 비율. 고가·저가가 없으면 종가로 대신한다. server_20261030.py 의 to_tr 와 같은 규칙 */
+    private fun trueRange(ts: JSONArray, q: JSONObject): JSONArray {
+        val cs = q.getJSONArray("close"); val hs = q.optJSONArray("high"); val ls = q.optJSONArray("low")
+        val out = JSONArray()
+        var prev = 0.0
+        for (i in 0 until ts.length()) {
+            val c = cs.optDouble(i, 0.0)
+            if (!(c > 0.0)) continue
+            val v = AlertRules.trueRange(hs?.optDouble(i, 0.0) ?: 0.0, ls?.optDouble(i, 0.0) ?: 0.0, c, prev)
+            if (v.isFinite()) out.put(JSONArray().put(Instant.ofEpochSecond(ts.getLong(i)).atOffset(ZoneOffset.UTC).toLocalDate().toString()).put(v).put(JSONObject.NULL))
+            prev = c
+        }
+        return out
     }
 }

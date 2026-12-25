@@ -191,8 +191,16 @@ function hvEvents(evs, scale, init, step) {
   const out = [{ f, q, fill: evs.some(e => e.fill === 'o') ? 'o' : 'c' }]; out.now = cur; return out;
 }
 // ---- 비상 정지 ----
-// 신호 종목의 HV(n) 이 기준 th 를 넘은 동안 주식 비중을 0% 로 묶는다. 값이 없으면 정지하지 않음.
-const brakeFlags = (px, b) => hvSeries(px, b.n).map(v => v > b.th);
+// 신호 종목의 HV(n) 또는 ATR(n) 이 기준 th 를 넘은 동안 주식 비중을 0% 로 묶는다. 값이 없으면 정지하지 않음.
+// ATR(n) = 하루 가격 범위(고가−저가, |고가−전일 종가|, |저가−전일 종가| 중 최대) ÷ 전일 종가의 n일 단순평균. tr 은 px 와 같은 날짜의 범위 비율이고, 없는 날은 |종가 변화율|로 대신한다.
+function atrSeries(px, tr, n) {
+  const t = px.map((v, i) => i ? (tr && Number.isFinite(tr[i]) ? tr[i] : Math.abs(v / px[i - 1] - 1)) : NaN), o = Array(px.length).fill(NaN);
+  for (let i = n; i < px.length; i++) { let m = 0; for (let j = i - n + 1; j <= i; j++) m += t[j]; o[i] = m / n; }
+  return o;
+}
+// b = { ty:'hv'|'atr'(없으면 hv), n, th }
+const brakeSeries = (px, b, tr) => b.ty === 'atr' ? atrSeries(px, tr, b.n) : hvSeries(px, b.n);
+const brakeFlags = (px, b, tr) => brakeSeries(px, b, tr).map(v => v > b.th);
 // off[i] = 정지 중인 날. 정지가 시작되는 날 0% 주문을 내고, 정지 중의 신호는 체결하지 않고 목표만 기억하며, 풀리는 날 기억한 목표로 되돌린다.
 // 정지와 무관한 날의 이벤트는 그대로라서, 한 번도 정지하지 않으면 결과가 원래와 똑같다. 정지·해제 주문은 기본 지연·종가.
 function brakeEvents(evs, off, init) {
@@ -269,4 +277,4 @@ function statsLite(e, yrs) {
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
-if (typeof module !== 'undefined') module.exports = { synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
+if (typeof module !== 'undefined') module.exports = { synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
