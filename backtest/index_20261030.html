@@ -86,7 +86,7 @@ canvas{width:100%;height:300px;display:block}canvas.hm{margin-bottom:8px;cursor:
 <div class="mut" id="bkHint" style="margin-top:8px"></div>
 <details class="rcd"><summary>계산 방법</summary><div class="mut"><b>HV</b>는 종가의 하루 변화로 잰 연 변동성입니다. <b>ATR</b>은 하루 가격 범위(고가·저가·전날 종가로 잼)를 전날 종가로 나눈 값의 평균입니다.<br>지표가 기준을 넘은 날 0%로 매도 신호를 냅니다. 정지 중에 나온 규칙 신호는 매매하지 않고 기억만 합니다. 지표가 기준 이하로 내려오면 기억한 비중으로 돌아갑니다. 정지·해제는 기본 지연·종가로 체결합니다. 한 번도 넘지 않은 기간의 결과는 끈 것과 똑같습니다.</div></details></div>
 <div class="rc"><div class="rch"><b>고점 대비 하락 차단</b><label class="ck"><input type="checkbox" id="pkon"> 사용</label></div>
-<div class="mut" style="margin-bottom:8px">신호 종목의 <b>가격</b>이 고점보다 많이 내리면 전부 팔고 쉽니다. 비상 정지는 가격이 아니라 <b>변동성(HV)</b>을 봅니다. 둘 다 켜면 둘 다 풀려야 다시 삽니다.</div>
+<div class="mut" style="margin-bottom:8px">신호 종목의 <b>가격</b>이 고점보다 많이 내리면 전부 팔고 쉽니다. 비상 정지는 가격이 아니라 <b>변동성(HV·ATR)</b>을 봅니다. 둘 다 켜면 둘 다 풀려야 다시 삽니다.</div>
 <div class="rcg"><label class="f" title="이 거래일 수 안의 최고 종가와 비교"><span>고점 기간 (일)</span><input id="pkn" type="number" inputmode="numeric" min="2" value="252"></label><label class="f dn" title="고점보다 이만큼 이상 내리면 전량 매도"><span>매도 기준 (하락 %)</span><input id="pks" type="number" inputmode="decimal" step="0.5" min="0" max="100" value="15"></label>
 <label class="f up" title="하락률이 이 값 이내로 줄면 규칙 비중으로 복귀"><span>복귀 기준 (하락 %)</span><input id="pkb" type="number" inputmode="decimal" step="0.5" min="0" max="100" value="7.5"></label></div>
 <details class="rcd"><summary>계산 방법</summary><div class="mut">신호 종목 종가가 고점 기간 안의 최고 종가보다 매도 기준 이상 내리면 주식을 모두 팝니다. 하락률이 복귀 기준 이내로 줄 때까지 규칙의 매수 신호를 체결하지 않습니다. 복귀할 때는 그동안 바뀐 규칙 비중을 씁니다. 기본 지연·종가로 체결합니다. 며칠 만에 끝나는 빠른 폭락에서는 늦게 팔 수 있습니다.</div></details></div></div>
@@ -218,7 +218,7 @@ const BKN={hv:'HV',atr:'ATR'},bkL={hv:'정지 기준 (HV, 연 %)',atr:'정지 �
 let BKM={hv:['252','40'],atr:['160','3.3']},bkCur='hv';
 function bkSwitch(){const t=$('bky').value==='atr'?'atr':'hv';if(t!==bkCur){BKM[bkCur]=[$('bkn').value,$('bkt').value];[$('bkn').value,$('bkt').value]=BKM[t];bkCur=t}$('bktL').textContent=bkL[t]}
 // ATR 비상 정지에 쓸 신호 종목의 하루 가격 범위(날짜→비율). 필요 없으면 null
-async function loadTR(b,sig,xs,e){if(!b||b.ty!=='atr')return null;const r=await load('TR:'+sig,xs,e);if(!r.length)throw Error(`${sig} 고가·저가 데이터가 없어 ATR을 계산할 수 없습니다`);return new Map(r)}
+async function loadTR(b,sig,xs,e){if(!b||b.ty!=='atr')return null;const r=await load('TR:'+sig,xs,e);if(!r.length)throw Error(`${sig} 고가·저가 데이터가 없어 ATR을 계산할 수 없습니다`);syncHv();return new Map(r)}
 // 고점 대비 하락 차단 설정(끄면 null)
 function pkCfg(){if(!$('pkon').checked)return null;const v=i=>$(i).value.trim()===''?NaN:+$(i).value,n=v('pkn'),sell=v('pks')/100,back=v('pkb')/100;
 if(!(Number.isInteger(n)&&n>=2))throw Error('고점 대비 하락 차단: 고점 기간은 2 이상의 정수여야 합니다');
