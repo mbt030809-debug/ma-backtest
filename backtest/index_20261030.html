@@ -69,11 +69,13 @@ canvas{width:100%;height:300px;display:block}canvas.hm{margin-bottom:8px;cursor:
 
 <div class="card"><h2>② 매매 규칙</h2>
 <div class="mut" style="margin-bottom:8px">규칙마다 <b>지표(이평선·ROC·HV)</b>를 고르고, 기준선을 넘을 때의 <b>주식 비율(%)</b>을 정합니다. 0% = 전액 매도, 100% = 전액 매수, 칸 비움 = 그 신호 무시.
-<details class="rcd"><summary>사용법 자세히</summary><div class="mut">50%처럼 중간 값은 총자산의 50%를 주식으로 맞춥니다(적으면 그만큼 매수, 많으면 그만큼 매도). 여러 신호가 겹치거나 지연 중 새 신호가 나오면 <b>마지막 신호만</b> 따릅니다(같은 날이면 기간이 긴 규칙이 우선). 비율은 신호가 체결되는 날 총자산 기준으로 맞추고, 그 뒤 가격이 변해도 다음 신호까지 그대로 둡니다.<br><b>이평선</b>: 종가가 n일 평균을 넘거나 내려갈 때. <b>ROC</b>: n거래일 전보다 오른 상태(0% 위)로 바뀌거나 내린 상태(0% 아래)로 바뀔 때. <b>HV</b>: 최근 n일 연환산 변동성이 기준값을 넘거나 내려갈 때(높을수록 위험).<br>지연·체결 가격(종가/시가)은 각 규칙의 "체결 옵션"에서 정합니다(비우면 기본 지연·종가).</div></details></div>
+<details class="rcd"><summary>사용법 자세히</summary><div class="mut">50%처럼 중간 값은 총자산의 50%를 주식으로 맞춥니다(적으면 그만큼 매수, 많으면 그만큼 매도). 여러 신호가 겹치거나 지연 중 새 신호가 나오면 <b>마지막 신호만</b> 따릅니다(같은 날이면 기간이 긴 규칙이 우선). 비율은 신호가 체결되는 날 총자산 기준으로 맞추고, 그 뒤 가격이 변해도 다음 신호까지 그대로 둡니다.<br><b>이평선</b>: 종가가 n일 평균을 넘거나 내려갈 때. <b>ROC</b>: n거래일 전보다 오른 상태(0% 위)로 바뀌거나 내린 상태(0% 아래)로 바뀔 때. <b>HV 기준 매매</b>: 최근 n일 연환산 변동성이 기준값을 넘거나 내려갈 때(높을수록 위험).<br>지연·체결 가격(종가/시가)은 각 규칙의 "체결 옵션"에서 정합니다(비우면 기본 지연·종가).</div></details></div>
 <div class="rgrid"><div id="rulesBox" style="display:contents"></div>
-<div class="rc"><div class="rch"><b>HV 비중조절</b><label class="ck"><input type="checkbox" id="hvon"> 사용</label></div>
-<div class="rcg"><label class="f" title="이 변동성에 맞춰 비중을 줄임"><span>목표 변동성 (연 %)</span><input id="hvt" type="number" inputmode="decimal" step="1" min="1" value="50"></label><label class="f" title="신호 종목의 변동성을 계산하는 거래일 수"><span>HV 기간 (일)</span><input id="hvn" type="number" inputmode="numeric" min="2" value="20"></label>
+<div class="rc"><div class="rch"><b>HV 비중조절 (조금씩 줄이기)</b><label class="ck"><input type="checkbox" id="hvon"> 사용</label></div>
+<div class="mut" style="margin-bottom:8px">위 규칙이 정한 비중을 HV가 클수록 줄입니다. HV 기준값에서 <b>전부 사고파는</b> 방식은 위 규칙의 지표에서 <b>"HV 기준 매매"</b>를 고르세요.</div>
+<div class="rcg"><label class="f" title="이 변동성에 맞춰 비중을 줄임"><span>목표 변동성 (매매 종목, 연 %)</span><input id="hvt" type="number" inputmode="decimal" step="1" min="1" value="50"></label><label class="f" title="신호 종목의 변동성을 계산하는 거래일 수"><span>HV 기간 (일)</span><input id="hvn" type="number" inputmode="numeric" min="2" value="20"></label>
 <label class="f" title="매매 종목이 신호 종목의 몇 배로 움직이는지. TQQQ=3, QLD=2, QQQ=1"><span>매매 종목 배율</span><input id="hvl" type="number" inputmode="decimal" step="0.5" min="0.5" value="3"></label><label class="f" title="목표 비중이 이만큼 벌어질 때만 매매"><span>조정 폭 (%p)</span><input id="hvs" type="number" inputmode="decimal" step="5" min="0" max="100" value="20"></label></div>
+<div class="mut" id="hvHint" style="margin-top:8px"></div>
 <details class="rcd"><summary>계산 방법</summary><div class="mut">주식 비중 = 규칙의 목표 % × (목표 변동성 ÷ (신호 종목 HV × 배율)), 최대 1배. 10%p 단위로 반올림합니다. 마지막 목표와 조정 폭 이상 벌어지거나 0%·100%가 될 때만 매매합니다. HV 때문에만 바뀐 날은 기본 지연·종가로 체결합니다.</div></details></div></div>
 <div class="row"><button type="button" id="ruleAdd">+ 규칙 추가</button></div></div>
 
@@ -182,6 +184,7 @@ const newRule=(n,up,dn,na='',nb='',nc='')=>({on:true,ty:'ma',th:'25',n,up,dn,du:
 let RULES=[newRule(137,'100','0','50','300','25'),newRule(512,'100','','200','600','50')];
 // 지표를 바꾸면 그 지표에서 쓰던 값(처음이면 기본값)을 넣는다
 const TYN={ma:'이평선',roc:'ROC',hv:'HV'},TYF=['n','up','dn','na','nb','nc','us','ds'],TYD={ma:{n:200,up:'100',dn:'0',na:'50',nb:'300',nc:'25'},roc:{n:252,up:'100',dn:'0',na:'63',nb:'315',nc:'21'},hv:{n:20,up:'0',dn:'100',na:'10',nb:'60',nc:'10'}};
+const TYL={ma:'이평선',roc:'ROC',hv:'HV 기준 매매'}; // 고르는 칸에 보이는 이름
 const tyOf=r=>TYN[r.ty]?r.ty:'ma';
 function setType(r,ty){const old=tyOf(r);if(!TYN[ty]||ty===old)return;const m=r.mem=r.mem||{};m[old]=Object.fromEntries(TYF.map(k=>[k,r[k]]));Object.assign(r,{us:'',ds:''},TYD[ty],m[ty]||{});r.ty=ty}
 // 규칙 이름: 이평1 137일 / 규칙1 ROC252 / 규칙1 HV20(25%)
@@ -217,10 +220,18 @@ const needOpenNow=(ar=activeRules())=>ar.some(r=>(r.up!=null&&r.fu==='o')||(r.dn
 const KEY='mabt_settings_v1',IDS=['sig','trd','cmp','s','init','cash','delay','hvt','hvn','hvl','hvs','tax','fee','sk','mddlim','alt','altsort','altref','altpin','altk2','altlist','altn'];
 // ---- 규칙 목록 화면 ----
 const ea=v=>String(v==null?'':v).replace(/"/g,'&quot;');
+// 저장된 시세로 구한 신호 종목의 마지막 HV(없으면 NaN). 시세를 새로 받지 않는다
+function hvNow(n){try{const o=pxRead($('sig').value.trim().toUpperCase()),lc=lastClosed(),p=o?o.rows.filter(r=>r[0]<=lc).slice(-n-1).map(r=>r[1]):[];return p.length===n+1?hvSeries(p,n)[n]:NaN}catch(x){return NaN}}
+const p1=v=>+(v*100).toFixed(1)+'%';
+// 규칙 카드의 HV: 기준값 하나로 사고파는 방식임을 지금 값과 함께 설명
+function hvRuleHint(r){const n=+r.n,th=+r.th/100;if(!(Number.isInteger(n)&&n>=2&&th>0))return'';const v=hvNow(n),up=v>th,t=pctOrNull(up?r.up:r.dn);return v>=0?`지금 HV${n} <b>${p1(v)}</b> · 기준 ${p1(th)}보다 ${up?'높음':'낮음'} → ${t==null?'이쪽은 신호 무시':`주식 ${t}% 쪽`}`:''}
+// 비중조절 카드: 비중을 줄이지 않는 HV 상한과 지금 배수
+function hvSizeHint(){let h=null;const on=$('hvon').checked,v=i=>$(i).value.trim()===''?NaN:+$(i).value,n=v('hvn'),vol=v('hvt')/100,lev=v('hvl');if(!(Number.isInteger(n)&&n>=2&&vol>0&&lev>0))return'';const c=vol/lev,x=hvNow(n);h=`HV가 ${p1(c)} 이하일 때만 비중을 줄이지 않습니다.`;if(x>0)h+=` 지금 HV${n} <b>${p1(x)}</b> → 규칙 비중의 <b>${Math.round(Math.min(1,c/x)*100)}%</b>`;if(on&&c<.1)h='<b>⚠ 목표가 낮아 거의 항상 비중이 크게 줄어듭니다.</b> '+h;return h}
+function syncHv(){try{$('hvHint').innerHTML=hvSizeHint();$('rulesBox').querySelectorAll('[data-hvk]').forEach(el=>{const r=RULES[+el.dataset.hvk];if(r)el.innerHTML=hvRuleHint(r)})}catch(x){}}
 function renderRules(){const box=$('rulesBox');if(!box)return;const sel=(f,v,a)=>`<select data-f="${f}" aria-label="${a}"><option value="c"${v==='o'?'':' selected'}>종가</option><option value="o"${v==='o'?' selected':''}>시가</option></select>`;
 box.innerHTML=RULES.map((r,k)=>{const adv=r.du||r.dd||r.fu==='o'||r.fd==='o',ty=tyOf(r),lv=ty==='roc'?'0% ':ty==='hv'?'기준 ':'';const nm=`규칙 ${k+1}`;return `<div class="rc${r.on?'':' off'}" data-k="${k}"><div class="rch"><b>${nm}</b><label class="ck"><input type="checkbox" data-f="on"${r.on?' checked':''}> 사용</label>${RULES.length>1?`<button type="button" class="dan" data-del="${k}" aria-label="${nm} 삭제" title="${nm} 삭제">✕</button>`:''}</div>
-<div class="rcs"><select data-f="ty" title="지표 바꾸기" aria-label="${nm} 지표">${Object.keys(TYN).map(t=>`<option value="${t}"${t===ty?' selected':''}>${TYN[t]}</option>`).join('')}</select><label class="nw"><input data-f="n" type="number" inputmode="numeric" min="2" value="${ea(r.n)}" aria-label="${nm} 기간(일)">${ty==='ma'?'일선':'일'}</label>${ty==='hv'?`<label class="nw">기준<input data-f="th" type="number" inputmode="decimal" min="1" step="1" value="${ea(r.th)}" aria-label="${nm} 기준값(%)">%</label>`:''}</div>
-<div class="rcg"><label class="f up" title="상향 돌파 시 목표 주식 비율(%)"><span>▲ ${lv}${lv?'위로':'상향'} → 주식 %</span><input data-f="up" type="number" inputmode="decimal" min="0" max="100" value="${ea(r.up)}" placeholder="무시"></label><label class="f dn" title="하향 돌파 시 목표 주식 비율(%)"><span>▼ ${lv}${lv?'아래로':'하향'} → 주식 %</span><input data-f="dn" type="number" inputmode="decimal" min="0" max="100" value="${ea(r.dn)}" placeholder="무시"></label></div>
+<div class="rcs"><select data-f="ty" title="지표 바꾸기" aria-label="${nm} 지표">${Object.keys(TYN).map(t=>`<option value="${t}"${t===ty?' selected':''}>${TYL[t]}</option>`).join('')}</select><label class="nw"><input data-f="n" type="number" inputmode="numeric" min="2" value="${ea(r.n)}" aria-label="${nm} 기간(일)">${ty==='ma'?'일선':'일'}</label>${ty==='hv'?`<label class="nw">기준<input data-f="th" type="number" inputmode="decimal" min="1" step="1" value="${ea(r.th)}" aria-label="${nm} 기준값(%)">%</label>`:''}</div>
+<div class="rcg"><label class="f up" title="상향 돌파 시 목표 주식 비율(%)"><span>▲ ${lv}${lv?'위로':'상향'} → 주식 %</span><input data-f="up" type="number" inputmode="decimal" min="0" max="100" value="${ea(r.up)}" placeholder="무시"></label><label class="f dn" title="하향 돌파 시 목표 주식 비율(%)"><span>▼ ${lv}${lv?'아래로':'하향'} → 주식 %</span><input data-f="dn" type="number" inputmode="decimal" min="0" max="100" value="${ea(r.dn)}" placeholder="무시"></label></div>${ty==='hv'?`<div class="mut" data-hvk="${k}" style="margin-top:8px">${hvRuleHint(r)}</div>`:''}
 <details class="rcd"${adv?' open':''}><summary class="mut">체결 옵션 (지연·체결 가격)</summary><div class="rcg"><div class="f"><span class="mut">상향: 지연(일) · 체결</span><div class="nw"><input data-f="du" type="number" inputmode="numeric" min="1" value="${ea(r.du)}" placeholder="기본" aria-label="${nm} 상향 지연(일)">${sel('fu',r.fu,`${nm} 상향 체결 가격`)}</div></div><div class="f"><span class="mut">하향: 지연(일) · 체결</span><div class="nw"><input data-f="dd" type="number" inputmode="numeric" min="1" value="${ea(r.dd)}" placeholder="기본" aria-label="${nm} 하향 지연(일)">${sel('fd',r.fd,`${nm} 하향 체결 가격`)}</div></div></div></details></div>`}).join('');renderSwRules()}
 const fsel=v=>[['','현재값'],['c','종가'],['o','시가'],['co','종가·시가 둘 다']].map(([k,t])=>`<option value="${k}"${(v||'')===k?' selected':''}>${t}</option>`).join('');
 function renderSwRules(){const box=$('swRulesBox');if(!box)return;const nf=(f,v,t,ph)=>`<label class="f"><span>${t}</span><input data-f="${f}" type="number" inputmode="numeric" min="${f==='nc'?1:2}" value="${ea(v)}" placeholder="${ph}"></label>`,tf=(f,v,t,c)=>`<label class="f ${c}"><span>${t}</span><input data-f="${f}" type="text" autocomplete="off" value="${ea(v)}" placeholder="현재값"></label>`;
@@ -515,7 +526,7 @@ let availTimer=null;
 async function updAvail(){const el=$('symavail');const syms=[...new Set([$('sig').value,$('trd').value,...$('cmp').value.split(','),...$('alt').value.split(',')].map(x=>x.trim().toUpperCase()).filter(x=>x&&x!='AUTO'))];if(!syms.length){el.textContent='';return}
 if(syms.some(x=>!SYM_OK.test(x))){el.textContent='⚠️ 종목 코드가 올바르지 않습니다 (영문 대문자·숫자·.^=- 만 사용)';return}el.textContent='데이터 시작일 확인 중…';const e=$('e').value||new Date().toISOString().slice(0,10),sd=$('s').value;
 const out=await Promise.all(syms.map(async x=>{try{const r=await load(x,'2000-01-01',e);if(!r.length)return`<div>⚠️ <b>${x}</b> 데이터 없음</div>`;const f=r[0][0],l=r.at(-1)[0],late=sd&&dday(sd,f)>5;return`<div>${late?'⚠️':'📅'} <b>${x}</b> 데이터 ${f} ~ ${l} (${r.length.toLocaleString()}일)${kindTxt(x)?' · '+kindTxt(x):''}${late?` — 시작일(${sd})보다 늦어 <b>${f}</b>부터 계산됨`:''}</div>`}catch(x2){return`<div>⚠️ <b>${x}</b> ${errKo(x2.message)}</div>`}}));
-el.innerHTML=out.join('')}
+el.innerHTML=out.join('');syncHv()}
 // 손익 분해: pnl={x:매매종목 손익, y:[방어자산별 손익], int:현금이자, tax:실현세금, unreal:미실현세금(청산가정)}
 // 납부일(5/1)이 지났는데 자산이 모자라 못 낸 세금. sim.unpaid 에는 아직 납부일이 안 된 지난해 세금도 들어 있어 따로 구분
 function overdueTax(sim,dates){if(!(sim.unpaid>0.005))return 0;const end=dates[dates.length-1];let due=0;for(const y in sim.taxY)if((+y+1)+'-05-01'<=end)due+=sim.taxY[y];const v=Math.min(sim.unpaid,due-sim.paid);return v>0.005?v:0}
@@ -815,7 +826,7 @@ $('sw').onclick=sweep;
 
 $('hvon').addEventListener('change',()=>{estSweep();save()});
 $('r10').onclick=()=>{RULES.forEach(r=>{r.us='0,50,100';r.ds='0,50,100'});renderSwRules();estSweep();save()};$('r0').onclick=()=>{RULES.forEach(r=>{r.us='';r.ds=''});renderSwRules();estSweep();save()};
-['hvt','hvn','hvl','hvs'].forEach(i=>$(i).addEventListener('input',estSweep));estSweep();
+['hvt','hvn','hvl','hvs'].forEach(i=>$(i).addEventListener('input',()=>{estSweep();syncHv()}));estSweep();
 // 방어 ETF 시가 체결 계산이 바뀌었으므로(ev:2) 그 전에 저장한 방어 ETF 결과는 복원하지 않음
 let swLast=null; // 이번 실행에서 마지막으로 표시한 결과(저장소가 가득 차 저장하지 못한 경우에도 되살림)
 // 중단·오류 뒤: 마지막 결과가 있으면 되살리고 '이전 결과'라고 표시한다
@@ -844,7 +855,7 @@ addEventListener('popstate',onPop);
 // 백테스트 탭의 설정 중 스윕·방어 ETF 결과에 영향을 주는 값(기간·비율은 스윕이 따로 정하므로 제외)
 const baseFp=()=>JSON.stringify(['sig','trd','alt','s','e','init','cash','tax','fee','delay','hvt','hvn','hvl','hvs'].map(i=>$(i).value).concat([$('hvon').checked],RULES.filter(r=>r.on).map(r=>tyOf(r)+(tyOf(r)==='hv'?r.th:''))));
 function ctxText(){const v=i=>$(i).value.trim(),alt=v('alt').toUpperCase(),rs=RULES.map((r,k)=>r.on?`${{ma:'이평 ',roc:'ROC ',hv:'HV '}[tyOf(r)]}${r.n}(↑${pctTxt(pctOrNull(r.up)==null?null:pctOrNull(r.up)/100)} ↓${pctTxt(pctOrNull(r.dn)==null?null:pctOrNull(r.dn)/100)})`:'').filter(Boolean).join(' / ')||'없음';return `<b>${v('sig').toUpperCase()}</b> 신호 → <b>${v('trd').toUpperCase()}</b> 매매 · ${v('s')}~ · ${rs}${$('hvon').checked?` / HV 비중조절 ${v('hvt')}%`:''} · ${alt?'방어 '+alt:'현금'} · 지연 ${v('delay')}일 · 세율 ${v('tax')}% · 수수료 ${v('fee')}%`}
-function syncCtx(){$('ctx').innerHTML=ctxText();
+function syncCtx(){$('ctx').innerHTML=ctxText();syncHv();
  const st=(el,fp,msg)=>{const stale=fp&&fp!==baseFp();el.style.display=stale?'':'none';if(stale)el.textContent=msg};
  st($('swstale'),window._swFp,'⚠ 종목·기간·비용 설정이 이 결과를 만들 때와 달라졌습니다. 다시 찾아 주세요.');{const el=$('defstale'),stale=window._defFp&&window._defFp!==altFp();el.style.display=stale?'':'none';if(stale)el.textContent='⚠ 규칙·비용 등 설정이 이 결과를 만들 때와 달라졌습니다. 다시 찾아 주세요.'}
  $('sw3hint').textContent=$('hvon').checked?'(사용 중 — 모든 조합에 같은 비중조절을 적용합니다)':'(위 설정에서 켜면 적용)'}

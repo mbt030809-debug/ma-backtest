@@ -187,6 +187,17 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     p.ev("RULES[0].ty='hv';RULES[0].th=''"); await p.ev('run()'); ok(/기준값/.test(p.el('err').textContent), 'HV 기준값이 비면 안내', p.el('err').textContent);
   }
 
+  console.log('4-3) HV 칸 설명: 기준 매매와 비중조절 구분, 지금 HV 값');
+  {
+    const p = fresh({ settings: { hvon: true, hvt: '25', rules: [{ on: true, ty: 'hv', th: '25', n: 20, up: '0', dn: '100' }] } }); await p.ready(); p.ev('syncHv();renderRules()');
+    const v = p.ev('(()=>{const r=pxRead("QQQ").rows.filter(x=>x[0]<=lastClosed()).map(x=>x[1]);return hvSeries(r,20).at(-1)})()'), t = +(v * 100).toFixed(1), h = p.el('hvHint').innerHTML, c = p.el('rulesBox').innerHTML;
+    ok(near(p.ev('hvNow(20)'), v), '지금 HV = 전체 시세로 구한 마지막 HV', v);
+    ok(h.includes('HV가 8.3% 이하') && h.includes(t + '%') && h.includes(Math.round(Math.min(1, .25 / 3 / v) * 100) + '%') && /⚠/.test(h), '비중조절: 상한 8.3%·지금 배수·경고', h);
+    ok(c.includes('HV 기준 매매') && c.includes('지금 HV20 <b>' + t + '%</b>') && c.includes(v > .25 ? '주식 0% 쪽' : '주식 100% 쪽'), '규칙: 지금 HV 와 해당 비중', c.match(/지금 HV[^<]*<b>.{0,80}/));
+    p.el('hvt').value = '50'; p.ev('syncHv()'); ok(!/⚠/.test(p.el('hvHint').innerHTML), '목표 50% 는 경고 없음'); p.el('hvt').value = ''; p.ev('syncHv()'); ok(p.el('hvHint').innerHTML === '', '값이 비면 설명도 비움');
+    p.el('sig').value = 'NONE'; p.el('hvt').value = '50'; p.ev('syncHv()'); ok(/16.7% 이하/.test(p.el('hvHint').innerHTML) && !/지금/.test(p.el('hvHint').innerHTML), '저장된 시세가 없으면 상한만 표시');
+  }
+
   console.log('5) 미납 세금 표시');
   {
     const p = fresh(); await p.ready();
