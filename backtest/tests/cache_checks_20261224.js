@@ -305,6 +305,10 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     p.el('sk').value = 'mdd'; p.el('mddlim').value = '50'; p.el('cmp').value = 'SPY'; p.el('altsort').value = 'mdd'; p.el('nohold').checked = true; ok(!st(), '정렬·MDD 제한·비교 종목 변경은 경고 없음');
     for (const [id, v] of [['e', '2026-12-01'], ['altlist', 'SHY'], ['fee', '1']]) { const o = p.el(id).value; p.el(id).value = v; ok(st(), `${id} 변경은 경고`); p.el(id).value = o; } p.ev('RULES[0].n=41'); ok(st(), '규칙 변경은 경고'); p.ev('RULES[0].n=40'); ok(!st(), '되돌리면 경고 없음');
     p.ev('save()'); const q = open({ M: p.M, now: '2026-12-23T22:30:00Z', ls: p.ls, idb: p.idb }); await until(() => /복원/.test(q.el('recmsg').textContent), '방어 ETF 복원'); ok(q.ev('_altData.rows.length') === 3, '같은 날 다시 열면 결과를 복원');
+    { // 업데이트 전 형식(ev:2)이나 다른 날짜의 결과: 복원하지 않고 안내
+      const o = p.idb.get('__altlast'), idb = new Map(p.idb); idb.set('__altlast', { ...o, fp: o.fp.replace('"ev":3', '"ev":2') });
+      for (const [w, z] of [['옛 형식', { now: '2026-12-23T22:30:00Z', idb }], ['다음 날', { now: '2026-12-24T22:30:00Z', idb: p.idb }]]) { const r = open({ M: p.M, ls: p.ls, ...z }); await until(() => /불러오지 않았습니다/.test(r.el('recmsg').textContent), w + ' 안내'); ok(!r.ev('window._altData') && !r.el('err').textContent, `저장된 방어 ETF 결과(${w}): 오류 없이 안내`); }
+    }
   }
 
   console.log('11) 알림 안내·오류 문구·저장된 시세 경고·날짜 넘김');
@@ -352,6 +356,7 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     const p = fresh({ settings: { rules: [{ on: true, n: 40, up: '100', dn: '0', na: '40', nb: '60', nc: '20' }] } }); await p.ready(); await p.ev('sweep()'); await sweepDone(p); const n0 = p.ev('_swrows.length');
     p.ev("Object.assign(RULES[0],{na:'30',nb:'200',nc:'1'})"); await p.ev('sweep()'); const hid = p.el('swResCard').style.display; p.el('swx').onclick(); await sleep(30);
     ok(hid === 'none' && p.el('swResCard').style.display === '' && p.ev('_swrows.length') === n0 && /이전 결과/.test(p.el('swerr').textContent), '최적값 찾기 중단: 이전 결과를 되살리고 표시', [hid, p.el('swerr').textContent]);
+    { const h = fresh({ settings: { rules: [{ on: true, n: 40, up: '100', dn: '', na: '40', nb: '60', nc: '20' }], nohold: true } }); await h.ready(); await h.ev('sweep()'); await until(() => /조건을 만족하는 조합이 없어/.test(h.el('swerr').textContent) || /^완료/.test(h.el('swinfo').textContent), '제외만 남음'); ok(/조건을 만족하는/.test(h.el('swerr').textContent) && h.el('swResCard').style.display === '' && h.el('swfilt').style.display === '', '모든 조합이 제외되면 제외 조건을 바꿀 칸이 보임', [h.el('swerr').textContent, h.el('swResCard').style.display]); }
     const q = fresh({ settings: { rules: [{ on: true, n: 40, up: '100', dn: '0', na: '30', nb: '200', nc: '1' }] } }); await q.ready(); await q.ev('sweep()'); q.el('swx').onclick(); await sleep(30); ok(q.el('swResCard').style.display === 'none' && q.el('swerr').textContent === '중단했습니다', '이전 결과가 없으면 결과 카드를 숨김');
   }
   {
@@ -360,6 +365,7 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     p.ev("goTab('sw')"); p.ev("goTab('sw')"); p.ev("goTab('def')"); ok(p.ev('history.list.map(x=>x.t).join()') === 'bt,sw,def', '탭 방문 기록(같은 탭은 쌓지 않음)', p.ev('history.list')); p.ev("onPop({state:{t:'sw'}})"); ok(p.ev('curTab') === 'sw' && p.ev('history.list.length') === 3, '뒤로 가기는 이전 탭을 엶');
     p.ls.set('mabt_auto_day', '2026-12-22'); p.ls.set('mabt_auto_day', p.ev('lastClosed()')); let q = open({ M: p.M, now: '2026-12-23T22:30:00Z', ls: p.ls, idb: p.idb }); await sleep(40); ok(q.ev('curTab') === 'sw' && !q.ev('window._last'), '다시 열면 마지막 탭, 같은 날이면 자동 실행하지 않음');
     q.ev("goTab('bt')"); const e0 = q.el('emptyBt').style.display; await q.ev('userRun()'); ok(e0 === '' && q.el('emptyBt').style.display === 'none', '결과가 없으면 안내 카드, 결과가 나오면 숨김');
+    { const r = open({ M: p.M, now: '2026-12-23T22:30:00Z', ls: p.ls, idb: p.idb }); await sleep(40); r.M.slow = { QQQ: 30, TECL: 30, TQQQ: 30 }; r.ev('pxMem.clear()'); [...r.ls.keys()].filter(k => /px_v4/.test(k)).forEach(k => r.ls.delete(k)); r.el('altlist').value = 'SHY'; const c = r.ev('recommend()'); r.ev('run()'); await c; r.M.slow = null; ok(r.ev('!!window._altData') && !/실패/.test(r.el('recmsg').textContent), '방어 ETF 찾기의 첫 실행이 다른 실행에 밀려도 계속함', r.el('recmsg').textContent); }
     let to = ''; q.el('tabTop').scrollIntoView = () => { to = 'tabs'; }; q.el('err').scrollIntoView = () => { to = 'err'; }; await q.ev('userRun()'); const t1 = to; to = ''; await q.ev('run()'); const t2 = to; q.el('s').value = ''; const last = q.ev('_last'); await q.ev('userRun()'); ok(t1 === 'tabs' && t2 === '' && to === 'err' && q.ev('_last') === last && q.el('oldRes').style.display === '', '실행 뒤 결과로, 오류면 오류로 이동하고 이전 결과를 표시', [t1, t2, to]);
     ok(/~/.test(p.el('sumnote').textContent) && !/colspan/.test(p.el('sum').innerHTML), '요약 설명은 표 밖에 있음');
     const w = 400; p.ev(`draw(..._last);pickAt('cv',200,${w});draw(..._last)`); const inf = p.el('cvInfo').innerHTML, i = p.ev('PICK.cv'); ok(inf.includes(p.ev(`_last[1][${i}]`)) && inf.includes(p.ev(`fmtNum(_last[0][0].e[${i}])`)), '차트를 누르면 그 날짜의 값', inf); p.ev('run()'); await p.ev('runP'); ok(!/<b>20/.test(p.el('cvInfo').textContent) && p.ev('PICK.cv') === undefined, '다시 실행하면 지움');

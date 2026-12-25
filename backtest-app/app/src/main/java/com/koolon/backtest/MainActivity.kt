@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
@@ -26,6 +27,7 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     @Volatile private var closed = false // 화면이 닫힌 뒤 늦게 온 브리지 호출을 막는다
     private var askedWithRationale = false
+    private var askedAt = 0L
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,9 +40,7 @@ class MainActivity : Activity() {
         web.addJavascriptInterface(object {
             @JavascriptInterface
             fun keepAlive(on: Boolean) {
-                if (closed) return
-                val i = Intent(this@MainActivity, KeepAliveService::class.java)
-                try { if (on) startForegroundService(i) else stopService(i) } catch (e: Exception) { }
+                onUi { KeepAliveService.set(this@MainActivity, on) }
             }
             /** 매일 종가 신호 알림 설정(JSON). 켜져 있으면 다음 평일 미국장 마감 후로 예약. */
             @JavascriptInterface
@@ -142,7 +142,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         closed = true
-        try { stopService(Intent(this, KeepAliveService::class.java)) } catch (e: Exception) { }
+        KeepAliveService.set(this, false)
         if (::web.isInitialized) {
             (web.parent as? ViewGroup)?.removeView(web)
             web.destroy()
@@ -165,6 +165,7 @@ class MainActivity : Activity() {
 
     private fun askNotif(code: Int) {
         if (Build.VERSION.SDK_INT < 33) return
+        askedAt = SystemClock.elapsedRealtime()
         askedWithRationale = shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)
         requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), code)
     }
@@ -181,9 +182,9 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (closed || grantResults.isEmpty()) return // 빈 결과: 다른 요청과 겹쳐 취소됨
         if (requestCode == REQ_NOTIF_OR_SETTINGS && grantResults[0] != PackageManager.PERMISSION_GRANTED &&
-            Build.VERSION.SDK_INT >= 33 && !askedWithRationale &&
+            Build.VERSION.SDK_INT >= 33 && !askedWithRationale && SystemClock.elapsedRealtime() - askedAt < AUTO_DENY_MS &&
             !shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)) {
-            openNotifSettings() // 이미 여러 번 거부해 시스템이 묻는 창을 띄우지 않는 경우
+            openNotifSettings() // 이미 여러 번 거부해 시스템이 창 없이 바로 거부한 경우. 사용자가 창을 보고 닫았으면 열지 않는다
             return
         }
         // 권한 창은 화면을 가리지 않아 웹이 돌아온 것을 모른다. 웹이 상태를 다시 읽게 알린다.
@@ -201,6 +202,7 @@ class MainActivity : Activity() {
         const val HOST = "app.local"
         private const val REQ_NOTIF = 1
         private const val REQ_NOTIF_OR_SETTINGS = 2
+        private const val AUTO_DENY_MS = 1000L // 이보다 빨리 온 거부는 창 없이 난 것으로 본다
         private const val DOW = "월화수목금토일"
 
         /** 다음 알림 시각: "12/29(화) 오전 6:20 (미국 동부 12/28 16:20)". 한국시간 모양은 웹 kst() 와 같다. */

@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -29,6 +30,8 @@ class KeepAliveService : Service() {
             .build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         else startForeground(1, n)
+        ready = true
+        if (stopAsked) { ready = false; stopSelf(startId) } // 뒤에 온 시작 요청이 있으면 그 요청이 처리될 때 멈춘다
         return START_NOT_STICKY
     }
 
@@ -36,5 +39,25 @@ class KeepAliveService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         stopSelf()
+    }
+
+    override fun onDestroy() {
+        ready = false
+        super.onDestroy()
+    }
+
+    /** 켜기·끄기는 화면 스레드에서만 부른다. startForeground 전에 멈추면 앱이 강제 종료되므로, 그때는 멈춤을 예약한다. */
+    companion object {
+        private var ready = false
+        private var stopAsked = false
+
+        fun set(ctx: Context, on: Boolean) {
+            val i = Intent(ctx, KeepAliveService::class.java)
+            stopAsked = !on
+            try {
+                if (on) { ready = false; ctx.startForegroundService(i) }
+                else if (ready) { ready = false; ctx.stopService(i) }
+            } catch (e: Exception) { }
+        }
     }
 }

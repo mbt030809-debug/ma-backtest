@@ -604,7 +604,7 @@ let swFirst=false;
 function fillRes(d,id){if(id!==swSeq)return;const meta=swMeta,agg0=meta.agg;meta.agg=d.agg;const rows=d.rows,key=$('sk').value;$('swfilt').style.display='';
 if(!d.agg.n){/* 결과를 지우지 않고 이전 표시를 유지, 가능한 최소 MDD를 알려줌. 화면에 표시할 결과가 아직 없으면 제한 없이 자동 표시 */
 const empty=($('swt').rows.length||0)<=1;if(empty&&meta.lim!=null&&swAW){const lm=meta.lim;meta.lim=null;$('swwarn').textContent=`⚠ MDD 제한 ${fmtPct(lm,0)}를 만족하는 조합이 없어 제한 없이 표시합니다.${d.agg.bestMdd!=null?` 가능한 최소 MDD는 ${fmtPct(d.agg.bestMdd)}.`:''}`;swAW.postMessage({t:'an',id:swSeq,lim:null,noHold:meta.noHold,key:$('sk').value,bh:meta.bh,c1:meta.c1,c2:meta.c2});return}
-$('swwarn').textContent='';meta.agg=agg0;if(meta.prev){meta.lim=meta.prev.lim;meta.noHold=meta.prev.noHold}say($('swerr'),`조건을 만족하는 조합이 없어 이전 결과를 그대로 둡니다.${d.agg.bestMdd!=null?` 이 결과에서 가능한 가장 작은 MDD는 ${fmtPct(d.agg.bestMdd)} 입니다 — 제한을 ${Math.ceil(Math.abs(d.agg.bestMdd*100))+1} 이상으로 바꾸세요.`:' 매도 안 하는 조합 제외를 끄거나 제한을 완화해 보세요.'}`,1);return}
+$('swwarn').textContent='';$('swResCard').style.display='';meta.agg=agg0;if(meta.prev){meta.lim=meta.prev.lim;meta.noHold=meta.prev.noHold}say($('swerr'),`조건을 만족하는 조합이 없어 이전 결과를 그대로 둡니다.${d.agg.bestMdd!=null?` 이 결과에서 가능한 가장 작은 MDD는 ${fmtPct(d.agg.bestMdd)} 입니다 — 제한을 ${Math.ceil(Math.abs(d.agg.bestMdd*100))+1} 이상으로 바꾸세요.`:' 매도 안 하는 조합 제외를 끄거나 제한을 완화해 보세요.'}`,1);return}
 rows.sort((a,b)=>b[key]-a[key]);showSweep(rows,meta);swLast={rows,meta};if(swFirst){swFirst=false;setTimeout(()=>{try{($('swfilt').scrollIntoView?$('swfilt'):$('swt')).scrollIntoView({behavior:'smooth',block:'start'})}catch(x){}},100)}
 $('swinfo').textContent=`완료${swEl?` (소요 ${fmtT(swEl)})`:''} — ${d.agg.tried.toLocaleString()}개 계산${(meta.lim!=null||meta.noHold)?` · 제외 ${(d.agg.tried-d.agg.n).toLocaleString()}개(${[meta.lim!=null?`MDD ${fmtPct(meta.lim,0)} 초과 하락`:'',meta.noHold?'매도 안 하는 조합':''].filter(Boolean).join('·')}) → ${d.agg.n.toLocaleString()}개 대상`:''}`;
 try{localStorage.setItem('mabt_sweep_v1',JSON.stringify({rows,meta}));if(swEl)localStorage.setItem('mabt_ms',String(Math.max(0.02,swEl*1000/d.agg.tried)))}catch(x){}}
@@ -765,7 +765,7 @@ window._altData={fp:fp0,cost,rows,bad,late,ended,corrOut,pins,cover,sdEff,total:
 }catch(x){put(errKo(errRaw(x)),x.message!='중단했습니다')}finally{altBusy=false;keep(false);$('altgo').disabled=false;$('recbtn').disabled=false;$('altp').style.display='none';$('altx').style.display='none'}}
 // 백테스트 결과를 기준으로, 후보 ETF를 자동으로 바꿔가며 비교 (한 번에)
 async function recommend(opt){if(altBusy)return;const m=$('recmsg');say(m,'');try{
-if(!window._last){say(m,'먼저 백테스트를 실행합니다…');await run();if(!window._last)throw Error($('err').textContent||'백테스트 실행에 실패했습니다')}
+if(!window._last){say(m,'먼저 백테스트를 실행합니다…');for(let q=run();await q===null&&q!==runP;)q=runP;if(!window._last)throw Error($('err').textContent||'백테스트 실행에 실패했습니다')}
 say(m,'후보 ETF를 자동으로 비교 중…');await altScan(opt);
 $('altbetter').scrollIntoView({behavior:'smooth',block:'start'})}catch(x){say(m,errKo(errRaw(x)),1)}}
 $('recbtn').onclick=()=>recommend();$('altx').onclick=()=>{altCancel=true};
@@ -824,11 +824,11 @@ function restoreSweep(){try{const r=swLast||JSON.parse(localStorage.getItem('mab
 // 정렬 기준 변경: 전체 결과가 있으면 다시 정리하고, 저장된 결과만 있으면 그 안에서 정렬한다
 function resort(){if(swAW){refilter();return}const rows=window._swrows,key=$('sk').value;if(!rows||!swMeta||swWorkers.length)return;rows.sort((a,b)=>b[key]-a[key]);showSweep(rows,swMeta);$('swinfo').textContent='저장된 상위 결과 안에서만 정렬했습니다'}
 restoreSweep();
-// 마지막 방어 ETF 찾기 결과 저장/복원 (화면 크기 변경·앱 재시작 후에도 유지, 설정이 같을 때만 복원, 30일)
+// 마지막 방어 ETF 찾기 결과 저장/복원 (화면 크기 변경·앱 재시작 후에도 유지, 종료일과 설정이 같을 때만 복원하고 다르면 안내)
 // 방어 ETF 결과에 영향을 주는 값만 넣는다(정렬·MDD 제한·비교 종목은 제외)
 const altFp=()=>{const o={ev:3};['sig','trd','s','e','init','cash','delay','tax','fee','altref','altpin','altn','altlist','hvt','hvn','hvl','hvs'].forEach(i=>o[i]=$(i).value);o.hvon=$('hvon').checked;o.rules=RULES.map(r=>[r.on,tyOf(r),r.th,r.n,r.up,r.dn,r.du,r.dd,r.fu,r.fd]);return JSON.stringify(o)};
 function saveAlt(){try{const d=window._altData;if(!d)return;const rows=d.rows.map(r=>{if(r.base)return{base:true,sym:r.sym,name:r.name};const o={...r};delete o.e;delete o.dates;delete o.bhAlt;return o});idbPut('__altlast',{t:Date.now()+30*864e5,fp:d.fp,sort:$('altsort').value,data:{...d,rows}})}catch(x){}}
-async function restoreAlt(){try{const s=await idbGet('__altlast');if(!s||s.fp!==altFp())return;if(runP)await runP;else await run();if(!window._last||altBusy||window._altData||s.fp!==altFp())return;const base=await run({silent:true,alt:''});if(base.error||altBusy||window._altData)return;const d=s.data;d.rows=d.rows.map(r=>r.base?{sym:r.sym,name:r.name,base:true,...base}:r);window._altData=d;window._altRows=d.rows.filter(r=>!r.base).map(r=>({sym:r.sym,corr:r.corr,from:r.from,mdd:r.st.mdd,ca:r.st.ca}));if(s.sort)$('altsort').value=s.sort;if(!$('altsort').value)$('altsort').value='tot';renderAlt();say($('recmsg'),'이전 방어 ETF 찾기 결과를 복원했습니다')}catch(x){}}
+async function restoreAlt(){try{const s=await idbGet('__altlast');if(!s||altBusy||window._altData)return;if(s.fp!==altFp()){say($('recmsg'),'날짜·설정·앱 버전이 바뀌어 저장된 결과를 불러오지 않았습니다. 다시 찾아 주세요');return}if(runP)await runP;else await run();if(!window._last||altBusy||window._altData||s.fp!==altFp())return;const base=await run({silent:true,alt:''});if(base.error||altBusy||window._altData)return;const d=s.data;d.rows=d.rows.map(r=>r.base?{sym:r.sym,name:r.name,base:true,...base}:r);window._altData=d;window._altRows=d.rows.filter(r=>!r.base).map(r=>({sym:r.sym,corr:r.corr,from:r.from,mdd:r.st.mdd,ca:r.st.ca}));if(s.sort)$('altsort').value=s.sort;if(!$('altsort').value)$('altsort').value='tot';renderAlt();say($('recmsg'),'이전 방어 ETF 찾기 결과를 복원했습니다')}catch(x){}}
 setTimeout(restoreAlt,0);
 $('zb1').innerHTML=zbar('cv');$('zb2').innerHTML=zbar('altcv');attachZoom('cv',()=>window._last&&draw(...window._last));attachZoom('altcv',()=>{const c=window._altChart;c&&$('altcv').style.display!='none'&&lineChart('altcv',c.out,c.dates)});
 
