@@ -44,6 +44,16 @@ console.log('4) ROC·HV 규칙과 HV 비중조절 — 독립 구현과 일치');
   const ds=mkDates(N),oo={delay:1,init,cashRate:.02,tax:.22,fee:.001,ox:px.map(v=>v*.99)},E2=o[0].q.map((q,i)=>q&&{...q,d:q.d==null?undefined:q.d,f:px.map((_,j)=>j===i)}).filter(Boolean),A=E.simulateTargets(ds,px,null,o,oo),B=E.simulateTargets(ds,px,null,E2,oo);ok(A.eq.every((v,i)=>v===B.eq[i])&&A.trades===B.trades,'날마다 목표가 다른 이벤트의 체결',{t})}
  ok(hits>100&&ords>100,'신호가 켜져야 검사가 의미 있음',[hits,ords]);console.log('   신호',hits,'건, 비중조절 주문',ords,'건');
  ok(E.ruleNeed({ty:'ma',n:20})===20&&E.ruleNeed({ty:'roc',n:20})===21&&E.ruleNeed({ty:'hv',n:20})===21,'필요 일수');ok(E.hvScale([100,100,100,100],{n:2,vol:.5,lev:3}).every(v=>v===1),'HV 0·값 없음이면 배수 1')}
+console.log('4-2) 비상 정지 — 독립 구현과 일치, 정지가 없으면 원래와 똑같음');
+{let stops=0;for(let t=0;t<200;t++){const N=150+Math.floor(rnd()*300);let a=100;const px=[];for(let i=0;i<N;i++){a*=1+(rnd()-.49)*(i%130<90?.02:.09);px.push(a)}
+  const n=5+Math.floor(rnd()*25),th=.15+rnd()*.35,init=[0,.5,1][t%3],ds=mkDates(N),oo={delay:1+t%2,init,cashRate:.02,tax:.22,fee:.001,ox:px.map(v=>v*.99)},R=E.ruleFlags(px,{ty:'ma',n:10}),evs=[{f:R.up,t:[1,.6][t%2],d:2,fill:'o',label:'u'},{f:R.dn,t:0,d:1,fill:'o',label:'d'}];
+  const src=t%4===3?E.hvEvents(evs,E.hvScale(px,{n:10,vol:.5,lev:3}),init,.1):evs,off=E.brakeFlags(px,{n,th}),out=E.brakeEvents(src,off,init),H=E.hvSeries(px,n);
+  // 독립 구현: 날마다 주문 하나(목표)를 정한다
+  let base=init,was=false,good=true;const want=[];for(let i=0;i<N;i++){const o=H[i]>th;let e=null;for(const v of src)if(v.f[i])e=v.q?v.q[i].t:v.t;if(e!=null)base=e;want.push(o?(was?null:0):was?(base>0?base:null):e);if(o&&!was)stops++;was=o}
+  const got=px.map((_,i)=>{let e=null;for(const v of out)if(v.f[i])e=v.q?v.q[i].t:v.t;return e});ok(got.every((v,i)=>v===want[i]),'brakeEvents 가 독립 구현과 다름',{t,n,th});
+  const A=E.simulateTargets(ds,px,null,src,oo),B=E.simulateTargets(ds,px,null,E.brakeEvents(src,E.brakeFlags(px,{n,th:9}),init),oo);ok(A.eq.every((v,i)=>v===B.eq[i])&&A.trades===B.trades,'정지가 없으면 결과가 원래와 똑같음',{t});
+  const S=E.simulateTargets(ds,px,null,out,oo);let held=true;for(let i=oo.delay;i<N;i++){let all=true;for(let j=i-oo.delay;j<=i;j++)if(!off[j])all=false;if(all&&S.w[i]>1e-12)held=false}ok(held,'정지 중(체결 뒤)에는 주식 0%',{t})}
+ ok(stops>100,'정지가 일어나야 검사가 의미 있음',stops);console.log('   정지',stops,'회')}
 console.log('5) 목표 주식비율(simulateTargets): 0%→50% 는 50% 매수, 100%→50% 는 50% 매도, 마지막 신호만 따름, 같은 날 겹치면 뒤 이벤트 우선');
 {const n=14,px=Array.from({length:n},(_,i)=>100),ds=px.map((_,i)=>'2020-03-'+String(i+2).padStart(2,'0')),fl=(...d)=>px.map((_,i)=>d.includes(i));
  const run=(init,evs,py)=>E.simulateTargets(ds,px,py||null,evs,{delay:1,init,cashRate:0,tax:0,fee:0});

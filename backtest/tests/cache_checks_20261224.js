@@ -198,6 +198,17 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     p.el('sig').value = 'NONE'; p.el('hvt').value = '50'; p.ev('syncHv()'); ok(/16.7% 이하/.test(p.el('hvHint').innerHTML) && !/지금/.test(p.el('hvHint').innerHTML), '저장된 시세가 없으면 상한만 표시');
   }
 
+  console.log('4-4) 비상 정지: run = sweep = prepScan, 정지가 없으면 끈 것과 같음');
+  {
+    const RB = [{ on: true, n: 40, up: '100', dn: '0', fu: 'o', fd: 'o' }, { on: true, n: 120, up: '100', dn: '100' }], base = fresh({ settings: { rules: RB } }); await base.ready(); const h = base.ev('(()=>{const r=pxRead("QQQ").rows.filter(x=>x[0]>="2014-01-02").map(x=>x[1]),v=hvSeries(r,5).filter(x=>x>0).sort((a,b)=>a-b);return v[Math.floor(v.length*.6)]})()');
+    for (const [nm, x] of [['비상 정지', {}], ['비상 정지 + HV 비중조절', { hvon: true, hvt: '150', hvn: '5', hvs: '5' }]]) {
+      const p = fresh({ settings: { rules: RB, bkon: true, bkn: '5', bkt: String(h * 100), ...x } }); await p.ready(); const r = await three(p, 'GLD'); ok(r.same, nm + ': 세 경로가 같음', r); p.el('alt').value = ''; await p.ev('run()');
+      const T = p.ev('_last[2].trades.map(t=>t.rule)'); ok(T.some(t => /^비상 정지 → 0%/.test(t)) && T.some(t => /^비상 정지 해제 → /.test(t)) && /비상 정지/.test(p.el('sigBox').innerHTML) && /비상 정지 HV5/.test(p.el('ctx').innerHTML), nm + ': 정지·해제 체결과 상태 표시', [[...new Set(T)], p.el('sigBox').innerHTML.slice(0, 160), p.el('ctx').innerHTML]); }
+    const q = fresh({ settings: { rules: RB, bkon: true, bkn: '252', bkt: '500' } }); await q.ready(); await base.ev('run()'); await q.ev('run()'); ok(['tot', 'mdd', 'sh'].every(k => q.ev('_last[0][0].st.' + k) === base.ev('_last[0][0].st.' + k)), '한 번도 정지하지 않으면 끈 결과와 똑같음'); q.ev('syncHv()'); ok(/정상/.test(q.el('bkHint').innerHTML), '정상 상태 안내', q.el('bkHint').innerHTML);
+    ok(fresh({ settings: { rules: RB } }).el('bkon').checked === false, '옛 설정에서는 꺼져 있음'); q.el('bkt').value = ''; await q.ev('run()'); ok(/비상 정지 값/.test(q.el('err').textContent), '기준이 비면 안내', q.el('err').textContent);
+    const a = fresh({ android: true, settings: { rules: RB, bkon: true } }); await a.ready(); a.el('alOn').checked = true; a.sent.length = 0; a.ev('alPush(true)'); const c = JSON.parse(a.sent.at(-1)); ok(c.bk.n === 252 && near(c.bk.th, .4) && c.bk.init === 1 && c.bk.s === '2014-01-02' && !c.hv, '알림 설정에 비상 정지 항목', c.bk);
+  }
+
   console.log('5) 미납 세금 표시');
   {
     const p = fresh(); await p.ready();

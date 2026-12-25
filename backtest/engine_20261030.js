@@ -26,7 +26,7 @@ function makeTaxer(dates, rate) {
 
 // ---- 목표 주식비율 방식 ----
 // evs: 이벤트 배열(우선순위 오름차순 — 같은 날 여러 신호가 켜지면 배열에서 뒤에 있는 것이 이김).
-//   각 이벤트 { f: boolean[] (신호가 켜진 날), t: 목표 주식 비중 0~1, d: 지연(거래일, 1 이상), label, rk(규칙 번호), dir('up'|'dn'|'hv') }
+//   각 이벤트 { f: boolean[] (신호가 켜진 날), t: 목표 주식 비중 0~1, d: 지연(거래일, 1 이상), label, rk(규칙 번호), dir('up'|'dn'|'hv'|'bk') }
 //   날마다 목표가 다른 이벤트는 q 배열을 둔다: 켜진 날 i 의 주문 내용은 q[i]={t,d,label,rk,dir,fill} (hvEvents 가 만듦)
 // 이벤트가 켜지는 날 그 이벤트의 목표 비중으로 '대기 주문' 1개를 만들고 이전 대기 주문은 버린다(마지막 신호만 따름).
 // 체결일에 총자산(주식+현금+방어자산) 대비 주식 비중을 t 로 맞춘다: 부족하면 매수, 넘치면 매도(예: 0%→50% 는 50% 매수, 100%→50% 는 50% 매도).
@@ -190,6 +190,23 @@ function hvEvents(evs, scale, init, step) {
   }
   const out = [{ f, q, fill: evs.some(e => e.fill === 'o') ? 'o' : 'c' }]; out.now = cur; return out;
 }
+// ---- 비상 정지 ----
+// 신호 종목의 HV(n) 이 기준 th 를 넘은 동안 주식 비중을 0% 로 묶는다. 값이 없으면 정지하지 않음.
+const brakeFlags = (px, b) => hvSeries(px, b.n).map(v => v > b.th);
+// off[i] = 정지 중인 날. 정지가 시작되는 날 0% 주문을 내고, 정지 중의 신호는 체결하지 않고 목표만 기억하며, 풀리는 날 기억한 목표로 되돌린다.
+// 정지와 무관한 날의 이벤트는 그대로라서, 한 번도 정지하지 않으면 결과가 원래와 똑같다. 정지·해제 주문은 기본 지연·종가.
+function brakeEvents(evs, off, init) {
+  const n = off.length, out = evs.map(e => ({ ...e, f: Array(n).fill(false) })), f = Array(n).fill(false), q = Array(n); let base = init, was = false;
+  for (let i = 0; i < n; i++) {
+    let e = null; for (const ev of evs) if (ev.f[i]) e = ev.q ? ev.q[i] : ev;
+    if (e) base = e.t;
+    if (off[i] && !was) { f[i] = true; q[i] = { t: 0, d: null, fill: 'c', rk: 0, dir: 'bk', label: '비상 정지 → 0% (종가)' }; }
+    else if (!off[i] && was) { if (base > 0) { f[i] = true; q[i] = { t: base, d: null, fill: 'c', rk: 0, dir: 'bk', label: '비상 정지 해제 → ' + +(base * 100).toFixed(2) + '% (종가)' }; } }
+    else if (!off[i]) evs.forEach((ev, k) => { out[k].f[i] = ev.f[i]; });
+    was = off[i];
+  }
+  out.push({ f, q, fill: 'c' }); out.now = was ? 0 : evs.now; return out;
+}
 // 달력일 365일 복리 이자 계수 (스윕에서 한 번만 계산해 재사용)
 function interestFactors(dates, rate) {
   const dr = Math.pow(1 + (rate || 0), 1 / 365) - 1, g = [1];
@@ -213,4 +230,4 @@ function statsLite(e, yrs) {
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
-if (typeof module !== 'undefined') module.exports = { simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
+if (typeof module !== 'undefined') module.exports = { simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, brakeFlags, brakeEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };

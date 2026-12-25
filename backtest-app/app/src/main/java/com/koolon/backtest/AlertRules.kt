@@ -35,6 +35,9 @@ object AlertRules {
     /** HV 비중조절. init 은 초기 주식 비율(0~1), start 는 백테스트 시작일. */
     data class HvCfg(val n: Int, val vol: Double, val lev: Double, val step: Double, val init: Double, val start: String)
 
+    /** 비상 정지: HV(n) 이 th 를 넘은 동안 0%. init·start 는 HvCfg 와 같음. */
+    data class BrakeCfg(val n: Int, val th: Double, val init: Double, val start: String)
+
     /** 마지막 날의 HV 비중조절 상태: target 목표 비중(0~1), changed 마지막 날에 주문이 나는지, rule 그 주문을 낸 규칙(HV 때문이면 null). */
     data class HvState(val target: Double, val changed: Boolean, val rule: Hit?, val hv: Double, val scale: Double)
 
@@ -110,8 +113,8 @@ object AlertRules {
     }
 
     /** 규칙·HV 비중조절 계산에 필요한 시세 일수(엔진 ruleNeed 와 동일). */
-    fun need(rules: List<Rule>, hv: HvCfg?): Int =
-        max(rules.maxOfOrNull { if (it.ty == "ma") it.n else it.n + 1 } ?: 0, if (hv != null) hv.n + 1 else 0)
+    fun need(rules: List<Rule>, hv: HvCfg?, bk: BrakeCfg? = null): Int =
+        maxOf(rules.maxOfOrNull { if (it.ty == "ma") it.n else it.n + 1 } ?: 0, if (hv != null) hv.n + 1 else 0, if (bk != null) bk.n + 1 else 0)
 
     /** ROC(n) = 오늘 ÷ n거래일 전 − 1. 값이 없으면 NaN. */
     fun roc(px: DoubleArray, i: Int, n: Int): Double = if (i >= n) px[i] / px[i - n] - 1.0 else Double.NaN
@@ -169,7 +172,7 @@ object AlertRules {
     }
 
     /** 백테스트 시작일부터 마지막 날까지 목표 비중을 이어 계산한다 (엔진 hvEvents 와 동일). */
-    fun hvState(dates: Array<String>, px: DoubleArray, sorted: List<Rule>, h: HvCfg, dflt: Int): HvState {
+    fun hvState(dates: Array<String>, px: DoubleArray, sorted: List<Rule>, h: HvCfg, dflt: Int, first: Int = need(sorted, h) - 1): HvState {
         val last = px.size - 1
         var base = h.init
         var cur = h.init
@@ -177,7 +180,7 @@ object AlertRules {
         var by: Hit? = null
         var v = Double.NaN
         var sc = 1.0
-        for (i in max(0, need(sorted, h) - 1)..last) {
+        for (i in max(0, first)..last) {
             if (dates[i] < h.start) continue
             var e: Hit? = null
             for (r in sorted) hitAt(px, i, r, dflt, "")?.let { e = it }
@@ -217,13 +220,53 @@ object AlertRules {
         }
     }
 
+    /** 규칙 평가에 비상 정지를 얹는다 (엔진 brakeEvents 와 동일). */
+    fun evaluate(
+        dates: Array<String>,
+        px: DoubleArray,
+        rules: List<Rule>,
+        defaultDelay: Int,
+        hvCfg: HvCfg?,
+        bk: BrakeCfg?
+    ): SignalResult {
+        if (bk == null) return evaluate(dates, px, rules, defaultDelay, hvCfg)
+        val dflt = max(1, defaultDelay)
+        val last = px.size - 1
+        val sorted = sortRules(rules)
+        val need = need(sorted, hvCfg, bk)
+        val r = evaluate(dates, px, rules, defaultDelay, hvCfg, need - 1)
+        val v = hv(px, last, bk.n)
+        val off = v > bk.th
+        val prevIn = last - 1 >= need - 1 && last >= 1 && dates[last - 1] >= bk.start
+        val was = prevIn && hv(px, last - 1, bk.n) > bk.th
+        val line = "HV${bk.n} ${f1(v * 100.0)}% · 기준 ${fmtPct(bk.th * 100)}"
+        if (!off && !was) return r.copy(details = listOf("비상 정지: 정상 ($line)") + r.details)
+        val win = if (off) {
+            if (was) null else Hit("비상 정지", 0, 0.0, dflt, "종가", line, "dn")
+        } else {
+            // 해제: 정지 중에 기억한 목표로 복귀
+            val base = if (hvCfg != null) hvState(dates, px, sorted, hvCfg, dflt, need - 1).target * 100.0 else {
+                var t = bk.init * 100.0
+                for (i in max(0, need - 1)..last) {
+                    if (dates[i] < bk.start) continue
+                    for (x in sorted) hitAt(px, i, x, dflt, "")?.let { t = it.targetPct }
+                }
+                t
+            }
+            if (base > 0.0) Hit("비상 정지 해제", 0, base, dflt, "종가", line, "up") else null
+        }
+        val ds = r.details.map { it.replace("[최종]", "[정지 중 신호]").replace("[하위 우선순위로 무시됨]", "[정지 중 신호]").replace("현재 목표 비중", "정지가 없을 때 목표 비중") }
+        return SignalResult(win, emptyList(), listOf(if (off) "⛔ 비상 정지 중: 주식 0% ($line)" else "비상 정지 해제 ($line)") + ds)
+    }
+
     /** 모든 규칙을 엔진 우선순위 오름차순으로 평가해 단일 최종 승리 신호와 무시된 신호 목록을 돌려준다. */
     fun evaluate(
         dates: Array<String>,
         px: DoubleArray,
         rules: List<Rule>,
         defaultDelay: Int,
-        hvCfg: HvCfg? = null
+        hvCfg: HvCfg? = null,
+        first: Int? = null
     ): SignalResult {
         val dflt = max(1, defaultDelay)
         val sorted = sortRules(rules)
@@ -260,7 +303,7 @@ object AlertRules {
         }
 
         if (hvCfg != null) {
-            val s = hvState(dates, px, sorted, hvCfg, dflt)
+            val s = if (first != null) hvState(dates, px, sorted, hvCfg, dflt, first) else hvState(dates, px, sorted, hvCfg, dflt)
             val pct = s.target * 100.0
             val line = "HV${hvCfg.n} ${f1(s.hv * 100.0)}% · 배수 ${f1(s.scale * 100.0)}%"
             val by = s.rule
