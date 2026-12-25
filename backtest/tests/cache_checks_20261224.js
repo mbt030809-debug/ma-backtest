@@ -33,7 +33,7 @@ function open({ M, now, ls = new Map(), idb = new Map(), settings, android = fal
   const g2d = new Proxy({}, { get: (t, k) => k in t ? t[k] : (...a) => { if (k === 'fillText') texts.push(String(a[0])); if (k === 'lineTo' || k === 'moveTo') pts.push(a); }, set: (t, k, v) => (t[k] = v, true) }), texts = [], pts = [];
   const mk = id => {
     const m = new RegExp(`<(input|select)([^>]*\\bid="${id}"[^>]*)>(?:\\s*<option value="([^"]*)")?`).exec(HTML), at = m ? m[2] : '';
-    return { id, value: m ? (m[1] === 'select' ? m[3] : (/\bvalue="([^"]*)"/.exec(at) || [, ''])[1]) : '', checked: /\bchecked\b/.test(at), style: {}, dataset: {}, innerHTML: '', textContent: '', rows: [], clientWidth: 400, clientHeight: 300, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], getContext: () => g2d, scrollIntoView() {}, closest: () => null, appendChild() {}, remove() {}, getBoundingClientRect: () => ({ left: 0, top: 0 }), click() { this.onclick && this.onclick(); } };
+    return { id, value: m ? (m[1] === 'select' ? m[3] : (/\bvalue="([^"]*)"/.exec(at) || [, ''])[1]) : '', checked: /\bchecked\b/.test(at), style: {}, dataset: {}, innerHTML: '', textContent: '', rows: [], children: [], clientWidth: 400, clientHeight: 300, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], getContext: () => g2d, scrollIntoView() {}, closest: () => null, appendChild() {}, remove() {}, setAttribute(k, v) { this['@' + k] = v; }, getBoundingClientRect: () => ({ left: 0, top: 0 }), click() { this.onclick && this.onclick(); } };
   };
   class FDate extends Date { constructor(...a) { a.length ? super(...a) : super(clock.t); } static now() { return clock.t; } }
   const lsApi = { getItem: k => ls.has(k) ? ls.get(k) : null, setItem: (k, v) => { ls.set(k, String(v)); }, removeItem: k => { ls.delete(k); }, key: i => [...ls.keys()][i] ?? null, get length() { return ls.size; } };
@@ -51,13 +51,13 @@ function open({ M, now, ls = new Map(), idb = new Map(), settings, android = fal
     fetch: async u => {
       u = String(u); const m = /symbol=([^&]+)&start=([^&]+)&end=([^&]+)/.exec(u);
       if (!m) return { text: async () => ENG, json: async () => ({ tickers: [] }), headers: { get: () => null } };
-      const sym = decodeURIComponent(m[1]); M.calls.push({ sym, s: m[2], e: m[3] }); if (M.fail) throw Error('네트워크 끊김');
+      const sym = decodeURIComponent(m[1]); M.calls.push({ sym, s: m[2], e: m[3] }); if (M.slow && M.slow[sym]) await sleep(M.slow[sym]); if (M.fail) throw Error(M.failMsg || '네트워크 끊김');
       return { json: async () => JSON.parse(JSON.stringify(M.empty ? [] : M.rows(sym, m[2], m[3]))), headers: { get: () => 'adj' } };
     },
     Date: FDate, performance, console, setTimeout: (f, ms) => setTimeout(f, Math.min(ms || 0, 5)), clearTimeout, setInterval: () => 0, clearInterval() {}, navigator: { hardwareConcurrency: 3 }, devicePixelRatio: 1, getComputedStyle: () => ({ color: '#000', getPropertyValue: () => '#ccc' }),
-    addEventListener() {}, Blob: class { constructor(p) { this.t = p.join(''); } }, URL: { createObjectURL: b => 'blob:' + (blobs.push(b.t) - 1), revokeObjectURL() {} }, Worker: FWorker, requestAnimationFrame: f => setTimeout(f, 0),
+    addEventListener() {}, history: { list: [], pushState(s) { this.list.push(s); }, replaceState(s) { this.list = [s]; } }, matchMedia: () => ({ matches: false, addEventListener() {} }), confirm: () => true, Blob: class { constructor(p) { this.t = p.join(''); } }, URL: { createObjectURL: b => 'blob:' + (blobs.push(b.t) - 1), revokeObjectURL() {} }, Worker: FWorker, requestAnimationFrame: f => setTimeout(f, 0),
   };
-  if (android) G.AndroidApp = { setAlert: j => { sent.push(j); return '저장'; }, testAlert() {}, appVersion: () => '1' };
+  if (android) G.AndroidApp = { setAlert: j => { sent.push(j); return '저장'; }, testAlert() {}, appVersion: () => '1', ...(typeof android === 'object' ? android : {}) };
   G.window = G.self = G.globalThis = G; vm.createContext(G);
   vm.runInContext(ENG, G); vm.runInContext(INLINE, G); vm.runInContext('drawHeat=(rows,meta)=>{window._swrows=rows;window._swmeta=meta}', G); // 히트맵은 그림만 그리므로 생략
   const P = { M, clock, els, ls, idb, sent, texts, pts, ev: s => vm.runInContext(s, G), el: id => G.document.getElementById(id), set: t => { clock.t = Date.parse(t); }, add: ms => { clock.t += ms; },
@@ -68,7 +68,9 @@ function open({ M, now, ls = new Map(), idb = new Map(), settings, android = fal
 const MIN = 6e4, HR = 36e5, R1 = [{ on: true, n: 40, up: '100', dn: '0' }, { on: true, n: 120, up: '100', dn: '' }];
 const fresh = (o = {}) => open({ M: market(), now: '2026-12-23T22:00:00Z', settings: { rules: R1 }, ...o }); // 수 17:00 ET
 
+const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터만 (나눠서 동시에 돌릴 때). 비우면 전부
 (async () => {
+  if (PART !== '2') {
   console.log('1) 마감 거래일 계산');
   {
     const p = fresh(); await p.ready();
@@ -155,7 +157,7 @@ const fresh = (o = {}) => open({ M: market(), now: '2026-12-23T22:00:00Z', setti
     p.M.noOpen.add('NOPEN'); p.el('alt').value = 'NOPEN'; await p.ev('run()'); ok(/NOPEN 시가 데이터가 없습니다/.test(p.el('err').textContent), '시가 열이 아예 없으면 안내', p.el('err').textContent);
     p.M.gapOpen.ALLN = () => true; r = await three(p, 'ALLN'); ok(r.same, '시가가 모두 null 인 방어 ETF: 세 경로가 같음', r);
     p.el('alt').value = 'ALLN'; await p.ev('run()'); t = tr(); ok(!p.el('err').textContent && t.some(x => x.a === 'Y') && t.filter(x => x.a === 'Y').every(y => t.filter(x => x.d === y.d).every(x => x.f === 'c')), '시가가 모두 null: 오류 없이 방어 ETF 가 낀 주문은 전부 종가 체결');
-    ok(/ALLN[^<]*시가 없음: 종가로 체결/.test(p.el('chk').innerHTML), '시가가 모두 null 이면 데이터 점검에 안내');
+    ok(/<b>ALLN[^<]*<\/b>[^<]*시가 없음: 종가로 체결/.test(p.el('chk').innerHTML) && /ALLN: 시가 없음: 종가로 체결/.test(p.el('chkbadge').innerHTML) && p.el('chkbadge').style.display === '', '시가가 모두 null 이면 데이터 점검과 결과 화면에 안내', p.el('chkbadge').innerHTML);
     p.el('alt').value = 'GLD,TLT'; await p.ev('run()'); const a = p.ev('_last[0][0].st.tot'); await p.ev('sweep()'); await until(() => /^완료/.test(p.el('swinfo').textContent), '바구니 스윕'); ok(!p.el('err').textContent && near(a, p.ev('_swrows[0].tot')), '방어 ETF 2개 바구니: run = sweep');
   }
   {
@@ -202,9 +204,9 @@ const fresh = (o = {}) => open({ M: market(), now: '2026-12-23T22:00:00Z', setti
       await q.ready(); sim = q.ev('({e:_last[0][0].e.at(-1),st:_last[0][0].st})'); if (sim.e < 0) break;
     }
     ok(sim.e < 0 && ['tot', 'mdd', 'sh', 'ca'].every(k => Number.isFinite(sim.st[k])), '폭락 시나리오: 청산가치 음수, 지표는 유한값', sim.e);
-    ok(/⚠ 미납 세금 \d/.test(q.el('sum').innerHTML) && /미납 세금\(자산 부족 이월\)/.test(q.el('pnl').innerHTML), '요약표와 손익표에 미납 세금 표시');
+    ok(/⚠ 미납 세금 \d/.test(q.el('unpaidWarn').textContent) && q.el('unpaidWarn').style.display === '' && /미납 세금\(자산 부족 이월\)/.test(q.el('pnl').innerHTML), '요약과 손익표에 미납 세금 표시');
     q.texts.length = q.pts.length = 0; q.ev('draw(..._last)'); ok(q.texts.some(t => /선형 축/.test(t)) && q.pts.every(a => a.every(Number.isFinite)), '0 이하 값이 있으면 선형 축으로 그리고 안내');
-    p.texts.length = 0; p.ev('draw(..._last)'); ok(!p.texts.some(t => /선형 축/.test(t)) && !/미납/.test(p.el('sum').innerHTML), '정상 결과에는 경고·안내 없음');
+    p.texts.length = 0; p.ev('draw(..._last)'); ok(!p.texts.some(t => /선형 축/.test(t)) && !/미납/.test(p.el('sum').innerHTML + p.el('unpaidWarn').textContent) && p.el('unpaidWarn').style.display === 'none', '정상 결과에는 경고·안내 없음');
   }
 
   console.log('6) 알림 설정 v:3');
@@ -248,6 +250,126 @@ const fresh = (o = {}) => open({ M: market(), now: '2026-12-23T22:00:00Z', setti
         ok(sim(X(a[1][2]), Y(45), dn) === 'Xc100,Yc50', w + ': 매매 종목 시가가 null 이면 둘 다 종가', sim(X(null), Y(45), dn));
         ok(sim(X(90), Y(a[1][2]), dn) === 'Xc100,Yc50', w + ': 방어 ETF 시가가 null 이면 둘 다 종가', sim(X(90), Y(null), dn)); }
     }
+  }
+  }
+  if (PART !== '1') {
+  console.log('9) 화면 동작: 결과 복원·겹친 실행·찾는 중 설정 변경');
+  const cells = h => { const rows = h.split(/<tr[^>]*>/).slice(1).map(r => (r.match(/<t[hd][ >]/g) || []).length); return { rows, same: rows.length > 1 && rows.every(c => c === rows[0]) }; };
+  const sweepDone = p => until(() => /^완료/.test(p.el('swinfo').textContent) || /오류/.test(p.el('swerr').textContent), '최적값 찾기 ' + p.el('swerr').textContent);
+  {
+    const RR = n => [40, 120, 200].slice(0, n).map((v, i) => ({ on: true, n: v, up: '100', dn: '0', na: String(v), nb: String(v + (i ? 0 : 20)), nc: '10' }));
+    for (const [k, hv] of [[1, 0], [2, 0], [3, 0], [2, 1]]) {
+      const p = fresh({ settings: { rules: RR(k), ...(hv ? { hvon: true, hvt: '40', hvn: '20', hvl: '3', hvs: '20' } : {}) } }); await p.ready(); await p.ev('sweep()'); await sweepDone(p);
+      const q = open({ M: p.M, now: '2026-12-23T22:00:00Z', ls: p.ls, idb: p.idb }); await sleep(60);
+      const a = cells(q.el('swt').innerHTML), b = cells(q.el('swsum').innerHTML);
+      ok(q.el('swResCard').style.display === '' && a.same && a.rows.length === 4 && b.same, `저장된 결과 복원: 규칙 ${k}개${hv ? ' + HV' : ''} 머리글과 본문 열 수가 같음`, [a.rows, b.rows]);
+      if (k === 2 && !hv) { q.el('sk').value = 'mdd'; q.ev('resort()'); const m = q.ev('_swrows.map(r=>r.mdd)'); ok(m.every((v, i) => !i || v <= m[i - 1]) && /저장된 상위 결과 안에서만/.test(q.el('swinfo').textContent), '저장된 결과의 정렬 변경', m); }
+    }
+    const bad2 = open({ M: market(), now: '2026-12-23T22:00:00Z', ls: new Map([['mabt_sweep_v1', JSON.stringify({ rows: [{ ca: 1, rules: [] }], meta: { ev: 2, rk: [1], agg: {} } })]]) });
+    ok(bad2.el('swResCard').style.display === 'none' && bad2.ev('swMeta') === null, '복원할 수 없는 결과면 결과 카드를 숨김');
+  }
+  {
+    const p = fresh(); await p.ready(); p.M.slow = { SLOW: 150 };
+    p.el('trd').value = 'SLOW'; const a = p.ev('run()'); await sleep(10); const busy = [p.el('run').textContent, p.el('run')['@aria-busy']]; p.el('trd').value = 'FAST'; const b = p.ev('run()'); const rb = await b, still = p.el('run').textContent; const ra = await a;
+    ok(/^FAST /.test(p.ev('_last[0][1].name')) && rb === true && ra === null && still === '▶ 백테스트 실행', '느린 실행 뒤 빠른 실행: 마지막 입력의 결과만 남음', [p.ev('_last[0][1].name'), ra, rb]);
+    ok(busy[0] === '계산 중…' && busy[1] === 'true' && p.el('run')['@aria-busy'] === 'false', '실행 중 표시', busy);
+    p.M.slow = { BADSLOW: 80 }; p.M.first.BADSLOW = '2030-01-01'; p.el('trd').value = 'BADSLOW'; const c = p.ev('run()'); p.el('trd').value = 'FAST'; await p.ev('run()'); await c; ok(!p.el('err').textContent, '먼저 누른 실행의 오류는 표시하지 않음', p.el('err').textContent);
+  }
+  {
+    const p = fresh({ settings: { rules: [{ on: true, n: 137, up: '100', dn: '0' }] } }); await p.ready(); const base = await p.ev("run({silent:true,alt:''})"), cand = await p.ev("run({silent:true,alt:'SHY'})");
+    for (const at of [0, 30]) { // 시세를 받는 중(0)·후보를 받는 중(30)에 바꿈
+      p.ev("RULES[0].n=137;_altData=null;_defFp=null"); p.idb.clear(); p.ev('liteCover.clear();pxMem.clear()'); [...p.ls.keys()].filter(k => /px_v4/.test(k)).forEach(k => p.ls.delete(k)); p.M.slow = { QQQ: 15, TECL: 15, SHY: 120 };
+      p.el('altlist').value = 'SHY'; const s = p.ev('altScan()'); await sleep(at); p.ev('RULES[0].n=50'); p.el('fee').value = '1'; await s; p.el('fee').value = '0.1'; await sleep(30);
+      const r = p.ev('_altData.rows.map(r=>[r.st.tot,r.pnl.x])');
+      ok(near(r[0][0], base.st.tot) && near(r[1][0], cand.st.tot) && near(r[1][1], cand.pnl.x), `찾는 중 설정 변경(${at}ms): 기준 행과 후보 행 모두 시작 때 설정`, [r, base.st.tot, cand.st.tot]);
+      p.ev('syncCtx()'); ok(p.el('defstale').style.display === '' && /설정이 바뀌어 차트를 만들 수 없습니다/.test(p.el('altChartMsg').textContent), '끝나면 설정 변경 경고와 차트 안내');
+    }
+    p.ev("RULES[0].n=137;Object.assign(RULES[0],{na:'137',nb:'137',nc:'1'})"); const want = base.st.tot; p.ev('pxMem.clear()'); [...p.ls.keys()].filter(k => /px_v4/.test(k)).forEach(k => p.ls.delete(k)); p.ev('liteCover.clear()'); p.M.slow = { QQQ: 40, TECL: 40 };
+    const s = p.ev('sweep()'); p.el('fee').value = '5'; p.el('tax').value = '90'; await s; await sweepDone(p); p.ev('syncCtx()'); ok(near(p.ev('_swrows[0].tot'), want) && p.el('swstale').style.display === '', '최적값 찾기도 시작 때 비용을 쓰고 경고함', [p.ev('_swrows[0].tot'), want]);
+  }
+
+  console.log('10) 결과 적용·후보 비교·경고');
+  {
+    const p = fresh({ settings: { rules: [{ on: true, n: 40, up: '100', dn: '0', dd: '3', na: '40', nb: '60', nc: '20' }, { on: true, ty: 'hv', th: '69', n: 20, up: '20', dn: '100', na: '20', nb: '20', nc: '1' }] } }); await p.ready(); await p.ev('sweep()'); await sweepDone(p);
+    const top = p.ev('_swrows[0]'), chk = async m => { p.ev('applyRow(_swrows[0])'); await p.ev('runP'); const R = p.ev('RULES'), s = p.ev('_last[0][0].st'); ok(top.rules.every((x, i) => R[i].on && R[i].ty === x.ty && +R[i].n === x.n && near(+R[i].up / 100, x.up) && near(+R[i].dn / 100, x.dn)) && R.slice(2).every(r => !r.on) && R[0].dd === '3' && near(s.tot, top.tot) && near(s.mdd, top.mdd), m, [R, s, top]); };
+    p.ev("setType(RULES[1],'ma');RULES[0].dd='1'"); await chk('지표를 바꾼 뒤 적용: 지표·기준값·지연까지 결과와 같음');
+    p.ev("RULES.splice(0,1);RULES[0].on=false"); await chk('규칙을 지운 뒤 적용: 지운 규칙을 다시 만듦');
+    p.ev("RULES.push(newRule(77,'0','0'))"); await chk('결과에 없는 규칙은 끔');
+  }
+  {
+    const p = fresh({ settings: { rules: R1, alt: 'GLD', altlist: 'SHY,TLT', altn: '60' } }); await p.ready(); ok(p.el('altlist').value === 'SHY,TLT' && p.el('altn').value === '60', '후보 목록과 개수를 저장·복원');
+    p.ev('altBadge()'); p.el('altCashCmp').onclick(); await until(() => /비교 완료/.test(p.el('recmsg').textContent), '현금과 비교'); await sleep(20);
+    ok(p.el('altlist').value === 'SHY,TLT' && p.ev('_altData.rows.map(r=>r.sym).join()') === '현금,GLD' && !p.idb.has('__altlast'), '현금과 비교: 후보 입력을 바꾸지 않고 저장하지 않음');
+    await p.ev('recommend()'); await sleep(30); ok(p.ev('_altData.rows.map(r=>r.sym).join()') === '현금,SHY,TLT' && p.idb.has('__altlast'), '다음 찾기는 입력한 후보를 씀');
+    const st = () => { p.ev('syncCtx()'); return p.el('defstale').style.display === ''; };
+    p.el('sk').value = 'mdd'; p.el('mddlim').value = '50'; p.el('cmp').value = 'SPY'; p.el('altsort').value = 'mdd'; p.el('nohold').checked = true; ok(!st(), '정렬·MDD 제한·비교 종목 변경은 경고 없음');
+    for (const [id, v] of [['e', '2026-12-01'], ['altlist', 'SHY'], ['fee', '1']]) { const o = p.el(id).value; p.el(id).value = v; ok(st(), `${id} 변경은 경고`); p.el(id).value = o; } p.ev('RULES[0].n=41'); ok(st(), '규칙 변경은 경고'); p.ev('RULES[0].n=40'); ok(!st(), '되돌리면 경고 없음');
+    p.ev('save()'); const q = open({ M: p.M, now: '2026-12-23T22:30:00Z', ls: p.ls, idb: p.idb }); await until(() => /복원/.test(q.el('recmsg').textContent), '방어 ETF 복원'); ok(q.ev('_altData.rows.length') === 3, '같은 날 다시 열면 결과를 복원');
+  }
+
+  console.log('11) 알림 안내·오류 문구·저장된 시세 경고·날짜 넘김');
+  {
+    let perm = 'off', opened = 0, tested = 0; const p = fresh({ android: { notifState: () => perm, openNotif: () => { opened++; }, testAlert: () => { tested++; } } }); await p.ready();
+    p.el('alOn').checked = true; p.ev('alPush()'); const n0 = p.sent.length; p.ev('save()'); p.ev('save()'); ok(p.sent.length === n0, '설정이 같으면 앱에 다시 보내지 않음', [n0, p.sent.length]);
+    p.el('alTest').onclick(); p.ev('save()'); ok(tested === 1 && /테스트 알림을 요청/.test(p.el('alMsg').textContent) && /저장/.test(p.el('alSt').textContent), '테스트 문구가 상태 문구에 덮이지 않음');
+    ok(p.el('alPerm').style.display === '', '권한이 꺼져 있으면 경고'); p.el('alPermBtn').onclick(); perm = 'on'; const n1 = p.sent.length; p.ev('onShow()'); ok(opened === 1 && p.el('alPerm').style.display === 'none' && p.sent.length === n1 + 1, '권한을 켜고 돌아오면 경고가 사라지고 상태를 새로 읽음');
+    p.sent.length = 0; p.ev('RULES.forEach(r=>r.on=false);alPush()'); ok(!p.sent.length && /사용 중인 규칙이 없습니다/.test(p.el('alSt').textContent), '규칙이 없으면 저장하지 않고 안내'); p.el('alTest').onclick(); ok(tested === 1 && /사용 중인 규칙이 없습니다/.test(p.el('alMsg').textContent), '규칙이 없으면 테스트도 안내');
+    p.el('alOn').checked = false; p.ev('alPush()'); ok(p.sent.length === 1 && !JSON.parse(p.sent[0]).on, '끄기는 항상 저장됨');
+    const old = fresh({ android: true }); await old.ready(); old.ev('alPush(true)'); old.el('alPermBtn').onclick(); ok(old.el('alPerm').style.display === 'none', '이전 앱(권한 함수 없음)에서도 오류 없음');
+  }
+  {
+    const p = fresh(); await p.ready(); const err = async (id, v) => { const o = p.el(id).value; p.el(id).value = v; await p.ev('run()'); const a = p.el('err').textContent; await p.ev('sweep()'); const b = p.el('swerr').textContent; await p.ev('altScan()'); const c = p.el('recmsg').textContent; p.el(id).value = o; return [a, b, c]; };
+    let r = await err('s', ''); ok(r.every(x => x === '시작일을 입력하세요'), '빈 시작일', r); r = await err('e', ''); ok(r.every(x => x === '종료일을 입력하세요'), '빈 종료일', r); r = await err('s', '2027-01-01'); ok(r.every(x => /시작일이 종료일보다/.test(x)), '날짜 순서', r);
+    p.M.fail = true; for (const [m, w] of [['Failed to fetch', /^NEWX: 인터넷 연결을 확인하세요$/], ['NEWX: Yahoo 응답 404', /^NEWX: 종목을 찾을 수 없습니다/], ['NEWX: Yahoo 응답 429', /^NEWX: 요청이 많아/], ['NEWX: Read timed out', /^NEWX: 응답이 늦습니다/]]) { p.M.failMsg = m; r = await err('trd', 'NEWX'); ok(r.every(x => w.test(x)), '오류 문구: ' + m, r); }
+    ok(p.el('swerr').className === 'errt' && p.el('recmsg').className === 'errt' && p.ev('_rawErr.length') > 0, '오류 색과 원문 보관');
+    p.add(30 * MIN); await p.ev('run()'); ok(!p.el('err').textContent && /QQQ: 새 시세를 받지 못해 저장된 시세 사용\(마지막 날짜 2026-12-22\)/.test(p.el('chkbadge').innerHTML) && !/왜곡/.test(p.el('chk').innerHTML), '저장된 시세로 실행하면 결과 화면에 경고와 날짜', p.el('chkbadge').innerHTML);
+  }
+  {
+    const p = fresh(); await p.ready(); const r = p.ev('(()=>{const a=Array.from({length:300000},(_,i)=>Math.sin(i)*5);a[7]=-9;a[9]=NaN;a[200000]=12;return[extent(a),extent([]),extent([NaN])]})()'); ok(JSON.stringify(r) === '[[-9,12],[0,1],[0,1]]', '값 30만 개의 최소·최대', r);
+  }
+  {
+    const p = fresh({ now: '2026-12-21T22:00:00Z' }); p.M.avail = '2026-12-24'; await p.ready(); const n0 = p.ev('runTok');
+    p.ev('onShow()'); await p.ev('runP'); ok(p.el('e').value === '2026-12-21' && p.ev('runTok') === n0, '같은 날 돌아오면 그대로');
+    p.set('2026-12-22T22:00:00Z'); p.ev('onShow()'); await p.ev('runP'); p.ev('onShow()'); await p.ev('runP'); ok(p.el('e').value === '2026-12-22' && p.ev('runTok') === n0 + 1 && p.ev('_last[1].at(-1)') === '2026-12-22', '날이 바뀌면 종료일을 고치고 한 번만 자동 실행', [p.el('e').value, p.ev('runTok') - n0]);
+    p.el('e').value = '2026-06-30'; p.set('2026-12-23T22:00:00Z'); p.ev('onShow()'); await p.ev('runP'); ok(p.el('e').value === '2026-06-30', '직접 넣은 종료일은 유지');
+  }
+  {
+    const on = []; const p = fresh({ android: { keepAlive: v => on.push(v) } }); await p.ready(); p.el('altlist').value = 'SHY'; const a = p.ev('altScan()'); p.ev('keep(true)'); await a; ok(on.join() === 'true', '두 작업이 겹치면 하나가 끝나도 유지'); p.ev('keep(false);endSweep()'); ok(on.join() === 'true,false', '모두 끝나면 해제', on);
+  }
+
+  console.log('12) 되돌리기·탭·숫자 표기·거래표·중단');
+  {
+    const p = fresh({ settings: { rules: [{ on: true, n: 40, up: '100', dn: '0', na: '40', nb: '60', nc: '20' }, { on: true, n: 120, up: '100', dn: '', na: '120', nb: '120', nc: '1' }] } }); await p.ready(); await p.ev('sweep()'); await sweepDone(p);
+    p.ev("setType(RULES[1],'roc');setType(RULES[1],'ma')"); const J = () => p.ev('JSON.stringify([RULES,$("alt").value])'), j0 = J(), t0 = p.ev('runTok');
+    p.ev("var _u=null;applyRow(_swrows.find(r=>r.rules[0].n===60))"); const j1 = J(), shown = p.el('undoBar').style.display === ''; p.ev('doUndo()'); await p.ev('runP'); ok(j1 !== j0 && shown && J() === j0 && p.ev('runTok') === t0 + 2 && p.ev('_last[2].lines[0].name').includes('40일'), '결과 적용 → 되돌리기: 규칙이 처음과 같고 다시 실행', [j0, j1, J()]);
+    p.ev("applyAlt('GLD')"); const g = p.el('alt').value; p.ev('doUndo()'); await p.ev('runP'); ok(g === 'GLD' && J() === j0, '방어 ETF 적용 → 되돌리기');
+    const t1 = p.ev('runTok'); p.ev("(()=>{const u=snapCfg();RULES.splice(1,1);offerUndo('x',u);doUndo()})()"); ok(J() === j0 && p.ev('runTok') === t1, '규칙 삭제 → 되돌리기(기억값 포함, 실행한 적 없으면 다시 실행하지 않음)');
+    p.ev("(()=>{const u=snapCfg();RULES.splice(1,1);offerUndo('x',u);RULES[0].n='99';save();doUndo()})()"); ok(p.ev('RULES.length') === 1 && p.ev('RULES[0].n') === '99', '그 사이 다른 값을 고치면 되돌리기를 닫음');
+    p.ev('hmPick(_swrows[0])'); ok(p.ev('RULES[0].n') === '99' && /이 조합 적용/.test(p.el('swhov').innerHTML), '히트맵 칸을 누르면 값만 표시'); p.el('hmApply').onclick(); ok(p.ev('RULES[0].n') === p.ev('_swrows[0].rules[0].n'), '[이 조합 적용]을 눌러야 적용'); await p.ev('runP');
+    const k = () => [...p.ls.keys()].filter(x => /px_v4/.test(x)).length, k0 = k(); p.el('pxclr').onclick(); p.el('pxno').onclick(); const k1 = k(); p.el('pxclr').onclick(); p.el('pxyes').onclick(); ok(k0 > 0 && k1 === k0 && k() === 0 && p.el('pxinfo').textContent === '저장된 시세를 지웠습니다', '시세 지우기: 한 번 묻고 지움', [k0, k1, k()]);
+  }
+  {
+    const p = fresh({ settings: { rules: [{ on: true, n: 40, up: '100', dn: '0', na: '40', nb: '60', nc: '20' }] } }); await p.ready(); await p.ev('sweep()'); await sweepDone(p); const n0 = p.ev('_swrows.length');
+    p.ev("Object.assign(RULES[0],{na:'30',nb:'200',nc:'1'})"); await p.ev('sweep()'); const hid = p.el('swResCard').style.display; p.el('swx').onclick(); await sleep(30);
+    ok(hid === 'none' && p.el('swResCard').style.display === '' && p.ev('_swrows.length') === n0 && /이전 결과/.test(p.el('swerr').textContent), '최적값 찾기 중단: 이전 결과를 되살리고 표시', [hid, p.el('swerr').textContent]);
+    const q = fresh({ settings: { rules: [{ on: true, n: 40, up: '100', dn: '0', na: '30', nb: '200', nc: '1' }] } }); await q.ready(); await q.ev('sweep()'); q.el('swx').onclick(); await sleep(30); ok(q.el('swResCard').style.display === 'none' && q.el('swerr').textContent === '중단했습니다', '이전 결과가 없으면 결과 카드를 숨김');
+  }
+  {
+    const p = fresh(); await p.ready(); const f = s => p.ev(s);
+    ok(f('fmtPct(123.456)') === '12,345.6%' && f('fmtSigned(-0.04)') === '0.0' && f('fmtPct(NaN)') === '-' && f('fmtSigned(1234.56)') === '+1,234.6' && f('fmtSigned(-2)') === '-2.0' && f('fmtNum(-0.001,2)') === '0.00' && f('axNum(12345)') === '1.2만' && f('axNum(999)') === '999', '숫자 표기');
+    p.ev("goTab('sw')"); p.ev("goTab('sw')"); p.ev("goTab('def')"); ok(p.ev('history.list.map(x=>x.t).join()') === 'bt,sw,def', '탭 방문 기록(같은 탭은 쌓지 않음)', p.ev('history.list')); p.ev("onPop({state:{t:'sw'}})"); ok(p.ev('curTab') === 'sw' && p.ev('history.list.length') === 3, '뒤로 가기는 이전 탭을 엶');
+    p.ls.set('mabt_auto_day', '2026-12-22'); p.ls.set('mabt_auto_day', p.ev('lastClosed()')); let q = open({ M: p.M, now: '2026-12-23T22:30:00Z', ls: p.ls, idb: p.idb }); await sleep(40); ok(q.ev('curTab') === 'sw' && !q.ev('window._last'), '다시 열면 마지막 탭, 같은 날이면 자동 실행하지 않음');
+    q.ev("goTab('bt')"); const e0 = q.el('emptyBt').style.display; await q.ev('userRun()'); ok(e0 === '' && q.el('emptyBt').style.display === 'none', '결과가 없으면 안내 카드, 결과가 나오면 숨김');
+    let to = ''; q.el('tabTop').scrollIntoView = () => { to = 'tabs'; }; q.el('err').scrollIntoView = () => { to = 'err'; }; await q.ev('userRun()'); const t1 = to; to = ''; await q.ev('run()'); const t2 = to; q.el('s').value = ''; const last = q.ev('_last'); await q.ev('userRun()'); ok(t1 === 'tabs' && t2 === '' && to === 'err' && q.ev('_last') === last && q.el('oldRes').style.display === '', '실행 뒤 결과로, 오류면 오류로 이동하고 이전 결과를 표시', [t1, t2, to]);
+    ok(/~/.test(p.el('sumnote').textContent) && !/colspan/.test(p.el('sum').innerHTML), '요약 설명은 표 밖에 있음');
+    const w = 400; p.ev(`draw(..._last);pickAt('cv',200,${w});draw(..._last)`); const inf = p.el('cvInfo').innerHTML, i = p.ev('PICK.cv'); ok(inf.includes(p.ev(`_last[1][${i}]`)) && inf.includes(p.ev(`fmtNum(_last[0][0].e[${i}])`)), '차트를 누르면 그 날짜의 값', inf); p.ev('run()'); await p.ev('runP'); ok(!/<b>20/.test(p.el('cvInfo').textContent) && p.ev('PICK.cv') === undefined, '다시 실행하면 지움');
+  }
+  {
+    const p = fresh({ settings: { rules: [{ on: true, n: 5, up: '100', dn: '0', fu: 'o', fd: 'o' }] } }); await p.ready(); const T = p.ev('_last[2].trades.length'), rows = () => (p.el('trd2').innerHTML.match(/<tr/g) || []).length - 1; const a = rows(), top = p.el('trd2').innerHTML; p.el('trAll').onclick();
+    ok(T > 100 && a === 100 && rows() === T && p.el('trMore').innerHTML === '' && top.split('</tr>')[1].includes(p.ev("(t=>kst(_last[1][t.i],t.fill==='o'?'o':'c',1))(_last[2].trades.at(-1))")), '거래표: 최근 거래부터 100건, [전부 보기]로 전부', [T, a, rows()]);
+    p.ev("renderSigs({sigs:[{si:0,day:1,d:1,t:1,label:'이평1 5일↑ → 100% (시가)',fill:'o',st:'x',w0:0},{si:2,day:3,d:1,t:0,label:'이평1 5일↓ → 0% (종가)',fill:'c',st:'p'}],trades:[{si:0,i:1,asset:'X',fill:'c'}],now:null},['2026-12-21','2026-12-22','2026-12-23'],[0,1,1])"); const h = p.el('sigBox').innerHTML;
+    ok(/오전 6:00 종가 <span class="by">매수/.test(h) && !/시가 <span/.test(h), '시가 주문이 종가로 체결되면 최근 신호도 종가와 종가 시각', h); ok((h.match(/휴장이면 다음 거래일/g) || []).length === 1, '예정 체결에만 휴장 안내');
+  }
   }
   console.log(bad ? `\n실패 ${bad} / ${n}` : `\n모든 캐시·화면 로직 검사 통과 (${n}개)`); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error('테스트 오류', e.stack); process.exit(2); });

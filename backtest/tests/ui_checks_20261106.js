@@ -6,6 +6,8 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
  const mkPage=async(init)=>{const p=await br.newPage({viewport:{width:430,height:900}});p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));if(init)await p.addInitScript(init);await p.goto(BASE);if(!p.noAll)await p.addStyleTag({content:'.tab{display:block!important}'});await p.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));return p};
  const base=async p=>{await p.fill('#sig','QQQ');await p.fill('#trd','TECL');await p.fill('#cmp','');await p.fill('#s','2014-01-01');await p.fill('#tax','22');await p.fill('#fee','0.08');await p.fill('#cash','4')};
  const SR=(p,arr)=>p.evaluate(a=>{RULES=a.map(x=>Object.assign(newRule(137,'',''),x));renderRules();save()},arr);
+ // 거래표는 처음 100건만 그리므로, 모든 행을 읽기 전에 [전부 보기]를 누른다
+ const allTr=p=>p.evaluate(()=>{const b=document.getElementById('trAll');if(b)b.click()});
  const DEF=[{n:60,up:'100',dn:'0'},{n:200,up:'100',dn:''}];
  const single=async(p,r=DEF)=>SR(p,r.map(x=>({...x,na:''+x.n,nb:''+x.n,nc:'1',us:'',ds:''})));
  const cmpSweep=async(p,tag)=>{await p.click('#run');await wf(p,()=>window._last,30000);await p.waitForTimeout(800);const run=await p.evaluate(()=>{const o=window._last[0][0];return[o.st.tot,o.st.mdd,o.st.ca]});
@@ -50,7 +52,7 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
  console.log('F) HV 비중조절 — 일반 실행 = 스윕 = 스캔, 지표 교체(이평선·ROC·HV)');
  {const p=await mkPage();await base(p);await single(p,[{n:60,up:'100',dn:'0'},{n:150,up:'100',dn:''}]);await p.fill('#hvt','40');await p.fill('#hvs','10');await p.evaluate(()=>{document.getElementById('hvon').checked=true;save()});
   await cmpSweep(p,'HV 비중조절 사용');
-  const m3=await p.evaluate(()=>[...document.querySelectorAll('#trd2 tr')].slice(1).filter(r=>/HV 비중조절/.test(r.cells[4].textContent)).length);ok(m3>0,'HV 비중조절 체결이 있음',m3);
+  await allTr(p);const m3=await p.evaluate(()=>[...document.querySelectorAll('#trd2 tr')].slice(1).filter(r=>/HV 비중조절/.test(r.cells[4].textContent)).length);ok(m3>0,'HV 비중조절 체결이 있음',m3);
   {const r=await p.evaluate(()=>{const L=window._last[2].lines,has=document.querySelectorAll('#lg .lgk[data-k^="ma:"]').length,mk=document.querySelectorAll('#lg .lgk[data-k^="mk:"]').length;return{n:L.length,ok:L.every(o=>o.e.length===window._last[1].length&&o.e.every(Number.isFinite)),has,mk}});
    ok(r.n===2&&r.ok&&r.has===2&&r.mk>=2,'이평선 2개가 차트 데이터·범례에 있고(값 모두 유효) 마커 종류별 범례도 있음',r);
    const t=await p.evaluate(()=>{const el=document.querySelector('#lg .lgk[data-k^="mk:"]'),k=el.dataset.k;el.click();const off=!!HID[k]&&document.querySelector('#lg .lgk[data-k="'+k+'"]').style.opacity==='0.35';document.querySelector('#lg .lgk[data-k="'+k+'"]').click();const on=!HID[k];const m=document.querySelector('#lg .lgk[data-k^="ma:"]'),mk=m.dataset.k;m.click();const moff=!!HID[mk];document.querySelector('#lg .lgk[data-k="'+mk+'"]').click();return{off,on,moff,mon:!HID[mk]}});
@@ -76,7 +78,7 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
 
  console.log('I) 이평 규칙 사용/끄기·추가/삭제 — 끈 규칙은 체결·차트선에서 빠지고, 일반 실행 = 스윕');
  {const p=await mkPage();await base(p);await single(p);
-  const info=()=>p.evaluate(()=>{const rows=[...document.querySelectorAll('#trd2 tr')].slice(1).map(r=>r.cells[4].textContent);return{r1:rows.filter(x=>/^이평1/.test(x)).length,r2:rows.filter(x=>/^이평2/.test(x)).length,lines:window._last[2].lines.map(o=>o.name.slice(0,3))}});
+  const info=async()=>{await allTr(p);return p.evaluate(()=>{const rows=[...document.querySelectorAll('#trd2 tr')].slice(1).map(r=>r.cells[4].textContent);return{r1:rows.filter(x=>/^이평1/.test(x)).length,r2:rows.filter(x=>/^이평2/.test(x)).length,lines:window._last[2].lines.map(o=>o.name.slice(0,3))}})};
   const tog=(k)=>p.click('#rulesBox [data-k="'+k+'"] [data-f="on"]');
   await p.click('#run');await wf(p,()=>window._last,30000);await p.waitForTimeout(800);{const x=await info();ok(x.r1>0&&x.lines.join()==='이평1,이평2','둘 다 켜면 이평1 체결과 두 이평선이 있음',x)}
   await tog(0);await cmpSweep(p,'이평1 끔');{const x=await info();ok(x.r1===0&&x.lines.join()==='이평2','이평1 끔: 이평1 체결 없음·이평선은 이평2만',x)}
@@ -110,7 +112,7 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
   const ychk=await p.evaluate(async()=>{const[,dates,ctx]=window._last,q=s=>fetch('/api/prices?symbol='+s+'&start=2000-01-01&end='+document.getElementById('e').value).then(r=>r.json()),mp=rows=>new Map(rows.map(r=>[r[0],r])),Y=mp(await q('XLV')),X=mp(await q('TECL'));
    let nY=0,bad=0;const days={};for(const t of ctx.trades){if(!t.fill)continue;const r=(t.asset==='Y'?Y:X).get(dates[t.i]);if(t.asset==='Y'&&t.fill==='o')nY++;if(Math.abs(t.price-r[t.fill==='o'?2:1])>1e-9)bad++;(days[t.i]=days[t.i]||new Set()).add(t.fill)}return{nY,bad,mixed:Object.values(days).filter(x=>x.size>1).length}});
   ok(ychk.nY>0&&ychk.bad===0&&ychk.mixed===0,'방어 ETF 도 같은 주문의 매매 종목과 같은 시점(시가)·가격으로 체결됨',ychk);
-  ok(await p.evaluate(()=>[...document.querySelectorAll('#trd2 tr')].slice(1).some(r=>r.cells[3].textContent==='XLV'&&/오후 (10|11):30/.test(r.cells[1].textContent))),'거래표: 방어 ETF 시가 체결 시각이 한국시간 22:30/23:30');
+  await allTr(p);ok(await p.evaluate(()=>[...document.querySelectorAll('#trd2 tr')].slice(1).some(r=>r.cells[3].textContent==='XLV'&&/오후 (10|11):30/.test(r.cells[1].textContent))),'거래표: 방어 ETF 시가 체결 시각이 한국시간 22:30/23:30');
   await p.evaluate(()=>{document.querySelector('#defSec details').open=true});await p.fill('#altlist','TLT,GLD,SPY,XLV,SHY,IEF,BIL,AGG,VNQ,XLU');await p.fill('#alt','');await p.click('#run');await p.waitForTimeout(1500);await p.click('#recbtn');await wf(p,()=>/비교 완료/.test(document.getElementById('recmsg').textContent),90000);await p.waitForTimeout(500);
   const w=await p.evaluate(async()=>{let m=0,cnt=0;for(const r of window._altData.rows.filter(x=>!x.base)){const x=await run({silent:true,alt:r.sym});cnt++;m=Math.max(m,...['tot','cagr','mdd','sh','ca'].map(k=>Math.abs(r.st[k]-x.st[k])/Math.max(1,Math.abs(x.st[k]))))}return{cnt,m}});
   ok(w.cnt===10&&w.m<1e-12,'시가 체결 사용: 스캔 = 일반 실행',w);
@@ -191,4 +193,24 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
   ok(a.v===3&&a.hv.n===20&&a.alt==='SHY+GLD'&&a.rules.map(r=>r.k+':'+r.n).join()==='2:137,1:200'&&a.rules[0].dn===33.5,'알림 설정: v:3, 우선순위 순서, 소수 비율, 방어 ETF 전체',a);
   const b=await p.evaluate(()=>{window._al=null;document.getElementById('hvt').value='';alPush();return[window._al,document.getElementById('alSt').textContent]});
   ok(b[0]===null&&/HV 비중조절/.test(b[1]),'HV 비중조절 값이 비면 저장하지 않고 안내',b);ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
+ console.log('Q) 폭 360·393·412 × 밝음·어두움: 넘침 없음, 누르는 곳 48px 이상');
+ for(const colorScheme of ['light','dark'])for(const width of [360,393,412]){const cx=await br.newContext({viewport:{width,height:800},colorScheme}),p=await cx.newPage();p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));await p.goto(BASE);await wf(p,()=>window._last,30000);
+  await SR(p,[{n:60,up:'100',dn:'0'},{n:20,ty:'hv',th:'25',up:'0',dn:'100'}]);await p.fill('#trd','TECL');await p.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));const bad1=[];
+  for(const t of ['bt','sw','def','set']){await p.click(`#tabs button[data-t="${t}"]`);await p.waitForTimeout(150);
+   bad1.push(...await p.evaluate(t=>{const r=[];if(document.documentElement.scrollWidth>innerWidth)r.push(t+' 가로 넘침 '+document.documentElement.scrollWidth);document.querySelectorAll('.rc').forEach(c=>{if(c.offsetParent&&c.scrollWidth>c.clientWidth+1)r.push(t+' 규칙 카드 넘침')});
+    document.querySelectorAll('button,input,select,summary').forEach(e=>{if(!e.offsetParent)return;const b=e.type==='checkbox'?e.closest('label'):e,h=b.getBoundingClientRect().height;if(h<47.5)r.push(`${t} ${e.id||e.dataset.f||e.textContent.slice(0,12)} ${h}`)});return r},t))}
+  ok(!bad1.length,`${width}px ${colorScheme}: 넘침 없음·높이 48px 이상`,bad1);
+  await p.click('#tabs button[data-t="bt"]');ok(await p.evaluate(()=>{const b=document.querySelector('#sum').closest('.tbl').getBoundingClientRect(),c=document.querySelector('#sum tr').cells;return c[2].getBoundingClientRect().right<=b.right+1}),`${width}px ${colorScheme}: 요약표의 구분·누적·MDD 가 바로 보임`);ok(p.errs.length===0,'JS 오류 없음',p.errs);await cx.close()}
+ console.log('R) 실행 뒤 이동 · 비교표 · 히트맵 적용 · 되돌리기');
+ {const p=await br.newPage({viewport:{width:393,height:800}});p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));await p.goto(BASE);await wf(p,()=>window._last,30000);await base(p);await SR(p,[{n:60,up:'100',dn:'0',na:'60',nb:'100',nc:'20'},{n:200,up:'100',dn:'',na:'200',nb:'240',nc:'20'}]);
+  const inView=id=>p.evaluate(i=>{const r=document.getElementById(i).getBoundingClientRect();return r.height>0&&r.top>=0&&r.top<innerHeight-80},id);
+  await p.evaluate(()=>scrollTo(0,0));await p.click('#run');await p.waitForTimeout(1500);ok(await inView('kpi')&&await inView('tabs'),'실행 뒤 탭 줄과 요약 타일이 보임');
+  await p.fill('#s','');await p.click('#run');await p.waitForTimeout(500);ok(await inView('err')&&/시작일을 입력/.test(await p.textContent('#err'))&&await inView('oldRes'),'오류 뒤 오류 문구와 이전 결과 안내가 보임');await p.fill('#s','2014-01-01');
+  await p.fill('#alt','XLV');await p.click('#tabs button[data-t="def"]');await p.evaluate(()=>{document.querySelector('#defSec details').open=true});await p.fill('#altlist','TLT,GLD,XLV');await p.click('#recbtn');await wf(p,()=>/비교 완료/.test(document.getElementById('recmsg').textContent),90000);await p.waitForTimeout(800);
+  ok(await p.evaluate(()=>document.querySelectorAll('table#altcmp tr').length)>1,'방어 ETF 적용 상태에서도 비교표에 행이 있음');
+  await p.click('#tabs button[data-t="sw"]');await p.click('#sw');await wf(p,()=>/완료/.test(document.getElementById('swinfo').textContent),60000);await p.waitForTimeout(500);
+  const j0=await p.evaluate(()=>JSON.stringify(RULES)),bx=await p.locator('#swheat canvas').first().boundingBox();await p.locator('#swheat canvas').first().click({position:{x:48+(bx.width-126)*.9,y:60}});ok(await p.evaluate(()=>JSON.stringify(RULES))===j0&&await p.isVisible('#hmApply'),'히트맵 첫 터치는 값만 표시');
+  await p.click('#hmApply');await p.waitForTimeout(1500);ok(await p.evaluate(()=>JSON.stringify(RULES))!==j0&&await p.evaluate(()=>curTab)==='bt','[이 조합 적용]을 누르면 적용');
+  await p.click('#undoBtn');await p.waitForTimeout(300);ok(await p.evaluate(()=>JSON.stringify(RULES))===j0,'되돌리기');
+  await p.goBack();await p.waitForTimeout(200);ok(await p.evaluate(()=>curTab)==='sw','뒤로 가기는 이전 탭');ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
  console.log(bad?`\n실패 ${bad} / ${n}`:`\n모든 화면 검사 통과 (${n}개)`);await br.close();process.exit(bad?1:0)})().catch(e=>{console.error('테스트 오류',e.stack.split('\n').slice(0,4).join(' / '));process.exit(2)});

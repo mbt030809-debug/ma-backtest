@@ -288,7 +288,7 @@ object AlertRules {
     }
 
     fun formatTitle(trd: String, result: SignalResult): String =
-        if (result.winner != null) "🔔 $trd 주식 비중 조정 신호" else "$trd 신호 없음"
+        if (result.winner != null) "🔔 $trd 주식 비중 ${fmtPct(result.winner.targetPct)} 신호" else "$trd 신호 없음"
 
     fun formatBody(
         sig: String,
@@ -314,7 +314,7 @@ object AlertRules {
             sb.append(result.details.joinToString("\n"))
             sb.append("\n")
         }
-        sb.append("신호 종목 $sig · 기준일 $barDate 종가 · 체결은 위 표기한 거래일 뒤 가격(종가 또는 시가), 총자산 대비 주식 비중을 목표 %로 맞춤(적으면 매수·많으면 매도). 지연 중 새 신호가 나오면 마지막 신호만 따름")
+        sb.append("신호 종목 $sig · 기준일 $barDate 종가")
         if (winner != null && alt.isNotEmpty()) sb.append("\n줄어든 주식 비중은 $alt 로 보유")
         if (test) sb.append("\n(테스트 알림 — 장중이면 현재가 기준)")
         return sb.toString()
