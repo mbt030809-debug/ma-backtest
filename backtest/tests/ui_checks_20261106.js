@@ -192,7 +192,9 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
   const a=await p.evaluate(()=>{document.getElementById('hvon').checked=true;document.getElementById('alOn').checked=true;alPush();return JSON.parse(window._al)});
   ok(a.v===3&&a.hv.n===20&&a.alt==='SHY+GLD'&&a.rules.map(r=>r.k+':'+r.n).join()==='2:137,1:200'&&a.rules[0].dn===33.5,'알림 설정: v:3, 우선순위 순서, 소수 비율, 방어 ETF 전체',a);
   const b=await p.evaluate(()=>{window._al=null;document.getElementById('hvt').value='';alPush();return[window._al,document.getElementById('alSt').textContent]});
-  ok(b[0]===null&&/HV 비중조절/.test(b[1]),'HV 비중조절 값이 비면 저장하지 않고 안내',b);ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
+  ok(b[0]===null&&/HV 비중조절/.test(b[1]),'HV 비중조절 값이 비면 저장하지 않고 안내',b);
+  const z=await p.evaluate(()=>{const $=i=>document.getElementById(i),r=[];$('hvt').value='50';$('hvon').checked=false;for(const on of [false,true]){RULES.forEach(x=>x.on=on);alPush();r.push([JSON.parse(window._al).on,$('alOn').checked,$('alSt').textContent])}return r});
+  ok(z[0][0]===false&&z[0][1]&&/켜진 규칙이 없어 알림을 멈췄습니다/.test(z[0][2])&&z[1][0]===true&&!/멈췄/.test(z[1][2]),'규칙을 모두 끄면 알림을 멈추고, 다시 켜면 재개',z);ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
  console.log('Q) 폭 360·393·412 × 밝음·어두움: 넘침 없음, 누르는 곳 48px 이상');
  for(const colorScheme of ['light','dark'])for(const width of [360,393,412]){const cx=await br.newContext({viewport:{width,height:800},colorScheme}),p=await cx.newPage();p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));await p.goto(BASE);await wf(p,()=>window._last,30000);
   await SR(p,[{n:60,up:'100',dn:'0'},{n:20,ty:'hv',th:'25',up:'0',dn:'100'}]);await p.fill('#trd','TECL');await p.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));const bad1=[];

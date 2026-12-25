@@ -224,6 +224,29 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     p.el('alOn').checked = false; p.sent.length = 0; p.ev('alPush()'); ok(p.sent.length === 1 && JSON.parse(p.sent[0]).on === false, '알림 끄기는 입력 오류가 있어도 전달됨');
   }
 
+  console.log('6-2) 규칙을 모두 끄면 알림을 멈추고, 켜면 다시 알린다');
+  {
+    const p = fresh({ android: true }); await p.ready(); const st = () => p.el('alSt').textContent, last = () => JSON.parse(p.sent.at(-1) || '{}'), act = js => { p.sent.length = 0; p.ev(js + ';save()'); return p.sent.length; };
+    const reopen = () => open({ M: p.M, ls: p.ls, idb: p.idb, now: '2026-12-23T22:30:00Z', android: true }), saved = () => JSON.parse(p.ls.get('mabt_alert')).on;
+    p.el('alOn').checked = true; p.ev('save()'); const on0 = p.sent.at(-1);
+    ok(act('RULES[0].on=false') === 1 && last().on === true && last().rules.length === 1, '규칙이 하나 남으면 계속 알림', last());
+    ok(act('RULES[1].on=false') === 1 && last().on === false && last().paused === true && last().v === 3 && !last().rules.length, '모두 끄면 on:false 전달', p.sent);
+    ok(/켜진 규칙이 없어 알림을 멈췄습니다/.test(st()) && p.el('alOn').checked && saved(), '이유를 표시하고 켜기 선택은 유지', st());
+    ok(act('') === 0 && /멈췄습니다/.test(st()), '멈춘 상태에서 다시 저장해도 앱에 거듭 보내지 않음', p.sent);
+    { const r = reopen(); await sleep(60); const c = JSON.parse(r.sent.at(-1) || '{}'); ok(r.sent.length === 1 && c.on === false && c.paused === true && r.el('alOn').checked && /멈췄습니다/.test(r.el('alSt').textContent), '앱을 다시 열어도 멈춤과 켜기 선택 유지', r.sent);
+      r.sent.length = 0; r.ev('RULES[1].on=true;save()'); const d = JSON.parse(r.sent[0] || '{}'); ok(r.sent.length === 1 && d.on === true && !('paused' in d) && d.rules.map(x => x.k + ':' + x.n).join() === '2:120', '다시 연 뒤 규칙을 켜면 재개', r.sent); r.ev('RULES[1].on=false;save()'); }
+    ok(act("$('sig').value='Q Q'") <= 1 && last().on !== true && /멈췄습니다/.test(st()), '규칙이 없으면 종목 코드가 잘못돼도 멈춤', st()); p.el('sig').value = 'QQQ';
+    ok(act('RULES.forEach(r=>r.on=true)') === 1 && p.sent[0] === on0 && !/멈췄/.test(st()), '다시 켜면 처음과 같은 설정으로 재개', p.sent);
+    for (const [js, back, re, m] of [["$('sig').value='Q Q'", "$('sig').value='QQQ'", /종목 코드/, '종목 코드'], ["RULES[0].n='1';RULES[1].on=false", "RULES[0].n=40;RULES[1].on=true", /정수/, '하나 남은 규칙의 기간']]) { ok(act(js) === 0 && /저장하지 않았습니다/.test(st()) && re.test(st()), `${m}이(가) 잘못되면 보내지 않고 이유만 표시`, [p.sent, st()]); act(back); }
+    ok(act("RULES.forEach(r=>r.on=false);$('hvon').checked=true") === 1 && last().on === true && last().hv.init === 1 && !last().rules.length && !/멈췄/.test(st()), 'HV 비중조절만 켜면 계속 알림', [p.sent, st()]);
+    ok(act("$('hvt').value=''") === 0 && /저장하지 않았습니다: HV/.test(st()), 'HV 만 켜고 값이 비면 기존처럼 저장하지 않음', st()); p.el('hvt').value = '50';
+    ok(act("$('init').value='0'") === 1 && last().on === false && last().paused === true && /초기 주식 비율이 0%/.test(st()), 'HV 만 켜고 초기 비율이 0%면 신호가 없어 멈춤', [p.sent, st()]); p.el('init').value = '100';
+    { // 근거: 규칙 없이 HV 만으로도 엔진이 주문을 낸다(초기 비율 0% 는 없음)
+      const ev = w => p.ev(`hvEvents([],[1,.6,.5,1],${w},.2)`)[0].f.filter(Boolean).length; ok(ev(1) === 2 && ev(0) === 0, '엔진: 규칙 없이 HV 만으로 신호 발생, 초기 0%면 없음', [ev(1), ev(0)]); }
+    p.el('hvon').checked = false; ok(act('RULES.length=0') === 1 && last().on === false, '규칙을 모두 삭제해도 멈춤', p.sent);
+    { const r = reopen(); await sleep(60); ok(r.ev('RULES.length') === 0 && r.sent.length === 1 && JSON.parse(r.sent[0]).on === false, '모두 삭제한 뒤 다시 열어도 기본 규칙으로 알리지 않음', r.sent); }
+  }
+
   console.log('7) 개발용 서버 캐시 유효 시간');
   {
     const py = `import sys,json;sys.path.insert(0,sys.argv[1])\nimport server_20261030 as s\nimport calendar\nT=calendar.timegm((2026,12,23,22,0,0));print(json.dumps([s._cache_ttl(([],"adj",T,"2026-12-22"),"2026-12-23",T+60),s._cache_ttl(([],"adj",T,"2026-12-18"),"2026-12-20",T+60),s._cache_ttl(([],"adj",T,"2026-12-18"),"2026-12-18",T+60)]))`;
@@ -317,8 +340,8 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     p.el('alOn').checked = true; p.ev('alPush()'); const n0 = p.sent.length; p.ev('save()'); p.ev('save()'); ok(p.sent.length === n0, '설정이 같으면 앱에 다시 보내지 않음', [n0, p.sent.length]);
     p.el('alTest').onclick(); p.ev('save()'); ok(tested === 1 && /테스트 알림을 요청/.test(p.el('alMsg').textContent) && /저장/.test(p.el('alSt').textContent), '테스트 문구가 상태 문구에 덮이지 않음');
     ok(p.el('alPerm').style.display === '', '권한이 꺼져 있으면 경고'); p.el('alPermBtn').onclick(); perm = 'on'; const n1 = p.sent.length; p.ev('onShow()'); ok(opened === 1 && p.el('alPerm').style.display === 'none' && p.sent.length === n1 + 1, '권한을 켜고 돌아오면 경고가 사라지고 상태를 새로 읽음');
-    p.sent.length = 0; p.ev('RULES.forEach(r=>r.on=false);alPush()'); ok(!p.sent.length && /사용 중인 규칙이 없습니다/.test(p.el('alSt').textContent), '규칙이 없으면 저장하지 않고 안내'); p.el('alTest').onclick(); ok(tested === 1 && /사용 중인 규칙이 없습니다/.test(p.el('alMsg').textContent), '규칙이 없으면 테스트도 안내');
-    p.el('alOn').checked = false; p.ev('alPush()'); ok(p.sent.length === 1 && !JSON.parse(p.sent[0]).on, '끄기는 항상 저장됨');
+    p.sent.length = 0; p.ev('RULES.forEach(r=>r.on=false);alPush()'); ok(p.sent.length === 1 && JSON.parse(p.sent[0]).on === false && /켜진 규칙이 없어 알림을 멈췄습니다/.test(p.el('alSt').textContent), '규칙이 없으면 알림을 멈추고 안내'); p.el('alTest').onclick(); ok(tested === 1 && /사용 중인 규칙이 없습니다/.test(p.el('alMsg').textContent), '규칙이 없으면 테스트도 안내');
+    p.sent.length = 0; p.el('alOn').checked = false; p.ev('alPush()'); ok(p.sent.length === 1 && !JSON.parse(p.sent[0]).on, '끄기는 항상 저장됨');
     const old = fresh({ android: true }); await old.ready(); old.ev('alPush(true)'); old.el('alPermBtn').onclick(); ok(old.el('alPerm').style.display === 'none', '이전 앱(권한 함수 없음)에서도 오류 없음');
   }
   {

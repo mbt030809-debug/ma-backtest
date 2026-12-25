@@ -233,7 +233,7 @@ $('swRulesBox').addEventListener('input',e=>{const t=e.target,row=t.closest('[da
 function altBadge(){const v=($('alt').value||'').trim().toUpperCase(),el=$('altbadge');if(!el)return;if(!v){el.innerHTML='';return}el.innerHTML=`🛡 방어 ETF <b>${v.replace(/[^A-Z0-9.^=,\-+]/g,'')}</b> 적용 중 (매도 대금을 현금 대신 보유) <button id="altclr" type="button">해제(현금)</button> <button id="altCashCmp" type="button">현금과 비교</button>`;$('altclr').onclick=()=>{$('alt').value='';altBadge();save();goTab('bt');userRun()};$('altCashCmp').onclick=()=>{const only=v.replace(/[^A-Z0-9.^=,\-+]/g,'').split(/[,+]/).filter(x=>x&&x!='AUTO');goTab('def');recommend(only.length?{only}:undefined)}}
 function save(){altBadge();if(undoS&&undoS.after!==cfgKey())hideUndo();try{alPush()}catch(x){}try{syncCtx()}catch(x){}try{const o={};IDS.forEach(i=>o[i]=$(i).value);o.nohold=$('nohold').checked;o.hvon=$('hvon').checked;o.rules=JSON.stringify(RULES);localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
 function restore(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(!o)return false;
-if(o.rules){try{const r=JSON.parse(o.rules);if(Array.isArray(r)&&r.length)RULES=r.map(x=>Object.assign(newRule(137,'',''),x))}catch(x){}}
+if(o.rules){try{const r=JSON.parse(o.rules);if(Array.isArray(r))RULES=r.map(x=>Object.assign(newRule(137,'',''),x))}catch(x){}}
 IDS.forEach(i=>{if(o[i]!=null&&$(i))$(i).value=o[i]});['sk','altsort'].forEach(i=>{if(!$(i).value)$(i).value='tot'});if(o.nohold!=null)$('nohold').checked=o.nohold;if(o.hvon!=null)$('hvon').checked=o.hvon;
 return true}catch(e){return false}}
 restore();renderRules();bindRules();
@@ -856,21 +856,25 @@ setTimeout(()=>{try{syncCtx()}catch(x){}},0);
 function alCfg(){const tp=v=>{const x=pctOrNull(v);return x==null?-1:x},trd=$('trd').value.trim().toUpperCase(),alt=[...new Set(($('alt').value||'').split(',').map(x=>x.trim().toUpperCase().replace(/[^A-Z0-9.^=\-]/g,'')).filter(x=>x&&x!==trd))].join('+');
 const rules=RULES.map((r,i)=>({r,k:i+1,n:+r.n})).filter(x=>x.r.on&&Number.isInteger(x.n)&&x.n>=2).sort((a,b)=>a.n-b.n||a.k-b.k).map(({r,k,n})=>({k,ty:tyOf(r),n,th:(+r.th||0)/100,up:tp(r.up),dn:tp(r.dn),du:dlOrNull(r.du)||0,dd:dlOrNull(r.dd)||0,fu:r.fu==='o'?'o':'c',fd:r.fd==='o'?'o':'c'}));
 let hv;try{const h=hvCfg();if(h)hv={...h,init:initW(),s:$('s').value}}catch(x){}
-return{v:3,on:$('alOn').checked,always:$('alAll').checked,sig:$('sig').value.trim().toUpperCase(),trd,alt,delay:Math.max(1,Math.floor(+$('delay').value||1)),rules,hv}}
+const on=$('alOn').checked,paused=on&&!!alIdle(hv);
+return{v:3,on:on&&!paused,...(paused?{paused}:{}),always:$('alAll').checked,sig:$('sig').value.trim().toUpperCase(),trd,alt,delay:Math.max(1,Math.floor(+$('delay').value||1)),rules,hv}}
+// 신호가 나올 수 없는 설정이면 그 이유, 아니면 ''. 켜진 규칙이 없어도 HV 비중조절은 초기 비율 × 배수로 신호를 내므로 멈추지 않는다(초기 비율 0% 는 늘 0% 라 제외).
+// 이때 앱에는 on:false, paused:true 를 보내 예약을 취소하고, 사용자의 '매일 알림 켜기' 선택은 그대로 둔다. 값이 잘못된 규칙·HV 는 여기서 걸러지지 않고 alErr 가 다룬다
+function alIdle(hv){if(RULES.some(r=>r.on))return'';if(!$('hvon').checked)return'켜진 규칙이 없어 알림을 멈췄습니다. 규칙을 켜면 다시 알립니다.';return hv&&hv.init===0?'켜진 규칙이 없고 초기 주식 비율이 0%라 알림을 멈췄습니다. 규칙을 켜면 다시 알립니다.':''}
 // 백테스트와 같은 검사. 잘못된 값이 있으면 오류 문구를 돌려준다(없으면 '')
 function alErr(c){if(!SYM_OK.test(c.sig)||!SYM_OK.test(c.trd))return'종목 코드를 확인하세요';try{activeRules();hvCfg()}catch(x){return x.message}return c.rules.length||c.hv?'':'사용 중인 규칙이 없습니다'}
 // 알림 권한 상태(새 앱에만 있는 함수라 있을 때만 부름)
 function alPermChk(){let off=false;try{off=typeof AndroidApp!=='undefined'&&!!AndroidApp.notifState&&AndroidApp.notifState()==='off'}catch(x){}$('alPerm').style.display=off?'':'none'}
 $('alPermBtn').onclick=()=>{try{AndroidApp.openNotif&&AndroidApp.openNotif()}catch(x){}};
 // 설정 JSON 이 지난번과 같으면 앱에 다시 보내지 않는다. force: 상태를 새로 읽을 때(탭 열기·화면 복귀)
-let alLast=null,alTxt='';const alSend=j=>{alTxt='· '+AndroidApp.setAlert(j);alLast=j;$('alSt').textContent=alTxt};
+let alLast=null,alTxt='';const alSend=c=>{const j=JSON.stringify(c),r=AndroidApp.setAlert(j);alTxt='· '+(c.paused&&!/^오류/.test(r)?alIdle(c.hv):r);alLast=j;$('alSt').textContent=alTxt};
 function alPush(force){const st=$('alSt');if(!st)return;if(typeof AndroidApp==='undefined'||!AndroidApp.setAlert){st.textContent='· 앱(APK)에서만 동작';return}
 alPermChk();try{localStorage.setItem('mabt_alert',JSON.stringify({on:$('alOn').checked,all:$('alAll').checked}))}catch(x){}
 const c=alCfg(),er=c.on?alErr(c):'';if(er){st.textContent='· 알림 설정을 저장하지 않았습니다: '+er;return}
-const j=JSON.stringify(c);if(!force&&j===alLast){st.textContent=alTxt;return}alSend(j)}
+const j=JSON.stringify(c);if(!force&&j===alLast){st.textContent=alTxt;return}alSend(c)}
 try{const a=JSON.parse(localStorage.getItem('mabt_alert')||'null');if(a){$('alOn').checked=!!a.on;$('alAll').checked=!!a.all}}catch(x){}
 $('alOn').onchange=$('alAll').onchange=()=>{$('alMsg').textContent='';alPush()};
-$('alTest').onclick=()=>{const m=$('alMsg');if(typeof AndroidApp==='undefined'||!AndroidApp.testAlert){say(m,'앱(APK)에서만 동작');return}const c=alCfg(),er=alErr(c);if(er){say(m,'테스트 알림을 보내지 않았습니다: '+er,1);return}alSend(JSON.stringify(c));AndroidApp.testAlert();say(m,'테스트 알림을 요청했습니다 (몇 초 걸림)')};
+$('alTest').onclick=()=>{const m=$('alMsg');if(typeof AndroidApp==='undefined'||!AndroidApp.testAlert){say(m,'앱(APK)에서만 동작');return}const c=alCfg(),er=alErr(c);if(er){say(m,'테스트 알림을 보내지 않았습니다: '+er,1);return}alSend(c);AndroidApp.testAlert();say(m,'테스트 알림을 요청했습니다 (몇 초 걸림)')};
 $('appUp').onclick=()=>{if(typeof AndroidApp==='undefined'||!AndroidApp.checkUpdate){$('upMsg').textContent='앱(APK)에서만 동작';return}AndroidApp.checkUpdate()};
 try{if(typeof AndroidApp!=='undefined'&&AndroidApp.appVersion)$('appVer').textContent=AndroidApp.appVersion()}catch(x){}
 alPush();

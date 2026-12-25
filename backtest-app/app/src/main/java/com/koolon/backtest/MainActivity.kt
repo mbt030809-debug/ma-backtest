@@ -47,13 +47,15 @@ class MainActivity : Activity() {
             fun setAlert(json: String): String = try {
                 val o = JSONObject(json)
                 val p = getSharedPreferences(AlertJob.PREF, android.content.Context.MODE_PRIVATE)
-                val wasOn = AlertJob.cfg(this@MainActivity)?.optBoolean("on") == true
+                // paused: 사용자는 알림을 켰지만 켜진 규칙이 없어 웹이 on:false 로 멈춘 상태
+                val wasOn = AlertJob.cfg(this@MainActivity)?.let { it.optBoolean("on") || it.optBoolean("paused") } == true
                 val same = p.getString("cfg", null) == json && p.getLong("next", 0) > System.currentTimeMillis()
                 p.edit().putString("cfg", json).apply()
+                // 사용자가 알림을 켤 때만 권한을 묻는다(멈췄다가 다시 알릴 때는 묻지 않음)
+                if (!wasOn && (o.optBoolean("on") || o.optBoolean("paused"))) onUi { if (canAskNotif()) askNotif(REQ_NOTIF) }
                 if (o.optBoolean("on")) {
                     if (!same) AlertScheduler.schedule(this@MainActivity, AlertScheduler.nextTrigger(System.currentTimeMillis()))
                     val t = java.time.Instant.ofEpochMilli(p.getLong("next", 0)).atZone(AlertJob.ET)
-                    if (!wasOn) onUi { if (canAskNotif()) askNotif(REQ_NOTIF) } // 알림을 처음 켤 때 권한을 묻는다
                     "알림 켜짐 — 다음: ${nextText(t)}"
                 } else { AlertScheduler.cancel(this@MainActivity); "알림 꺼짐" }
             } catch (e: Exception) { "오류: ${e.message}" }
