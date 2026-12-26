@@ -106,7 +106,7 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
   await p.reload();await p.waitForTimeout(800);{const v=await p.evaluate(()=>RULES.map(r=>r.on));ok(v[0]===false&&v[1]===false,'새로고침 후에도 사용/끄기 상태가 유지됨',v)}
   await p.evaluate(()=>{RULES.forEach(r=>r.on=true);renderRules()});await p.click('#ruleAdd');ok(await p.evaluate(()=>document.querySelectorAll('#rulesBox .rc').length)===3&&await p.evaluate(()=>RULES.length)===3,'+ 이평선 추가 → 규칙 3개');
   await p.click('#run');await wf(p,()=>window._last&&window._last[2].lines.length===3,30000);ok(await p.evaluate(()=>window._last[2].lines.length)===3,'이평 3개가 차트 선·체결에 반영됨');
-  await p.click('#rulesBox [data-del="2"]');ok(await p.evaluate(()=>RULES.length)===2,'삭제 → 규칙 2개');
+  await p.click('#rulesBox [data-k="2"] [data-x]');await p.click('#rulesBox [data-del="2"]');ok(await p.evaluate(()=>RULES.length)===2,'삭제 → 규칙 2개');
   ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
  console.log('J) 목표 비율 — 최적값 찾기에서 상향·하향 목표 %도 스윕, 각 조합 결과 = 일반 실행, 행 적용 시 값이 규칙 칸에 들어감');
  {const p=await mkPage();await base(p);await single(p);await p.evaluate(()=>{RULES[1].us='50,100';RULES[1].ds='0,40,100';renderSwRules();estSweep();save()});
@@ -159,7 +159,7 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
   await p.evaluate(()=>window.scrollTo(0,400));const top=await p.evaluate(()=>{const b=document.getElementById('run').getBoundingClientRect();return{top:b.top,bottom:b.bottom,vh:innerHeight}});
   ok(top.bottom<=top.vh+1&&top.top>0,'스크롤해도 실행 버튼이 화면 안(아래쪽)에 고정됨',top);
   await SR(p,DEF);
-  ok(await p.evaluate(()=>document.querySelectorAll('#rulesBox .rc').length)===2&&await p.evaluate(()=>document.querySelectorAll('#rulesBox details.rcd').length)===2,'이평 규칙은 카드(상향·하향 칸 + 접힌 체결 옵션)로 표시됨');
+  ok(await p.evaluate(()=>document.querySelectorAll('#rulesBox .rc').length)===2&&await p.evaluate(()=>document.querySelectorAll('#rulesBox .ex').length)===2,'이평 규칙은 카드(상향·하향 칸 + 접힌 체결 옵션)로 표시됨');
   ok(p.errs.length===0,'JS 오류 없음',p.errs);await p.close()}
  console.log('K) 옛 설정(매수·매도 비율 방식)은 무시하고 기본 규칙 사용 + 목표 % 체결 표시');
  {const p=await mkPage(()=>{if(!localStorage.getItem('__seeded')){localStorage.setItem('__seeded','1');localStorage.setItem('mabt_settings_v1',JSON.stringify({buy:[],sell:[],sig:'QQQ',trd:'TECL',mn1:'100',br1:'100',sr1:'100',mn2:'300',x2:'0',y2:'100',s:'2014-01-01',mode:'cross'}))}});
@@ -181,7 +181,7 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
   await p.evaluate(()=>{RULES[0].na='60';RULES[0].nb='80';RULES[0].nc='20';RULES[1].na='200';RULES[1].nb='200';RULES[1].nc='1';renderSwRules();save()});
   await p.click('#sw');await wf(p,()=>/완료/.test(document.getElementById('swinfo').textContent),60000);await p.waitForTimeout(400);
   ok(await p.evaluate(()=>getComputedStyle(document.getElementById('swstale')).display)==='none','방금 찾은 결과는 경고 없음');
-  await p.click('#tabs button[data-t="bt"]');await p.fill('#fee','0.5');await p.dispatchEvent('#fee','change');await p.click('#tabs button[data-t="sw"]');
+  await p.click('#tabs button[data-t="bt"]');await p.evaluate(()=>document.querySelectorAll('#cfgBox details').forEach(d=>d.open=true));await p.fill('#fee','0.5');await p.dispatchEvent('#fee','change');await p.click('#tabs button[data-t="sw"]');
   ok(await p.evaluate(()=>getComputedStyle(document.getElementById('swstale')).display)!=='none','수수료를 바꾸면 스윕 결과에 "설정 변경" 경고');
   await p.click('#swt tr.swr');await p.waitForTimeout(1500);ok(await vis()==='tab-bt','스윕 행을 누르면 백테스트 탭으로 돌아와 실행',await vis());
   await p.click('#goDef');await p.evaluate(()=>{document.querySelector('#defSec details').open=true});await p.fill('#altlist','TLT,GLD,XLV');await p.click('#recbtn');await wf(p,()=>/비교 완료/.test(document.getElementById('recmsg').textContent),90000);await p.waitForTimeout(600);
