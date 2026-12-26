@@ -30,7 +30,7 @@ jobs:
       - name: 브라우저와 한글 글꼴
         run: |
           npm i --no-save --no-package-lock playwright@1.49.1 && npx playwright install chromium
-          mkdir -p ~/.fonts ~/.config/fontconfig && for w in Regular Bold; do curl -sSfL -o ~/.fonts/NotoSansKR-$w.otf https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/KR/NotoSansKR-$w.otf; done
+          mkdir -p ~/.fonts ~/.config/fontconfig && for w in Regular Bold; do curl -sSfL --retry 5 --retry-all-errors -o ~/.fonts/NotoSansKR-$w.otf https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/KR/NotoSansKR-$w.otf; done
           echo '<fontconfig><match target="pattern"><edit name="family" mode="prepend" binding="strong"><string>Noto Sans KR</string></edit></match></fontconfig>' > ~/.config/fontconfig/fonts.conf; fc-cache -f
       - name: 검사
         run: |

@@ -202,6 +202,16 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
       p.el('pkon').checked = false; await p.ev('run()'); const off = p.ev('_last[0][0].st'); ok(!near(off.tot, r.a.tot) && !/고점 대비/.test(p.el('sigBox').innerHTML + p.el('lg').innerHTML + p.el('trd2').innerHTML), nm + ': 끄면 결과가 달라지고 표시가 없음', [off.tot, r.a.tot]);
     }
     const p = fresh({ settings: { rules: MA } }); await p.ready();
+    { // 맨 위 "지금 상태" 줄: 보유와 다음 할 일
+      const D = "['2026-12-18','2026-12-21','2026-12-22']", S = (sigs, w, alt, now, d) => p.ev('stateTxt({sigs:' + JSON.stringify(sigs) + ',now:' + JSON.stringify(now || null) + '},' + (d || D) + ',[1,1,' + w + "],'TQQQ','" + (alt || '') + "')").replace(/<[^>]+>/g, '|'), P = (t, fill, day = 3) => [{ si: 2, day, d: 1, t, fill, st: 'p', label: '이평1' }];
+      let r = S([{ si: 0, day: 1, t: 1, st: 'x', fill: 'c' }], 1); ok(/12\/22 종가 기준/.test(r) && /\|TQQQ 100% 보유\|/.test(r) && /할 일 없음/.test(r), '지금 상태: 보유만 있고 예약이 없으면 할 일 없음', r);
+      r = S(P(0, 'o'), 1); ok(/12\/23\(수\) 오후 11:30 시가 매도 → TQQQ 0%/.test(r), '지금 상태: 다음 거래일 시가 매도 예약', r);
+      r = S(P(1, 'c', 4), 0, 'IEF'); ok(/\|IEF 100% 보유\|/.test(r) && /12\/25\(금\) 오전 6:00 종가 매수 → TQQQ 100%/.test(r), '지금 상태: 방어 ETF 보유 중 이틀 뒤 종가 매수 예약', r);
+      r = S([...P(0, 'c'), { si: 2, day: 3, t: .5, fill: 'c', st: 'c' }], .5); ok(/TQQQ 50% · 현금 50%/.test(r) && /매도 → TQQQ 0%/.test(r), '지금 상태: 일부 보유, 취소된 주문은 무시', r);
+      r = S(P(1, 'c'), 1); ok(/할 일 없음/.test(r), '지금 상태: 비중이 그대로인 예약은 할 일이 아님', r);
+      r = S([], 0, '', { bk: { off: true } }); ok(/현금 100% 보유/.test(r) && /비상 정지 중/.test(r), '지금 상태: 비상 정지 중 표시', r);
+      r = S([], 1, '', null, "['2015-12-29','2015-12-30','2015-12-31']"); ok(/2015\/12\/31 종가 기준/.test(r), '지금 상태: 지난 해 결과면 연도까지 표시', r);
+    }
     p.ev("renderSigs({sigs:[{si:0,day:1,d:1,t:0,label:'고점 대비 15% 하락 → 0% (종가)',fill:'c',st:'x',w0:1},{si:2,day:3,d:1,t:1,label:'고점 대비 7.5% 이내 회복 → 100% (종가)',fill:'c',st:'p'}],trades:[],now:{ind:[],hv:null,pk:{d:-.123,b:true}}},['2026-12-21','2026-12-22','2026-12-23'],[1,0,0])"); let h = p.el('sigBox').innerHTML;
     ok((h.match(/<b>고점 대비 하락 차단<\/b>/g) || []).length === 2 && !/HV 비중조절/.test(h) && /고점 대비 -12\.3%<\/b> · 차단 중 \(주식 0%\)/.test(h), '신호 상자: 차단 신호를 HV 비중조절로 표시하지 않음', h);
     ok(/<b>고점 대비 -<\/b> · 정상/.test(p.ev('nowTxt({now:{ind:[],hv:null,pk:{d:NaN,b:false}}})')), '하락률을 계산할 수 없으면 -');
