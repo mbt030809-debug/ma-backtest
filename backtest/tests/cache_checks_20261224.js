@@ -332,8 +332,9 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
   }
 
   {
-    const p = fresh({ settings: { sig: '^NDX', trd: 'TQQQ', cmp: '', s: '2010-06-01' } }), o = p.M.rows; p.M.first.TQQQ = '2010-02-11'; p.M.rows = (s, a, b) => s === '^NDX' && a < '2009-01-01' ? [['2000-01-03', 100, 100], ...o(s, a, b)] : o(s, a, b);
-    await p.ready(); await p.ev('updAvail()'); const t = p.el('symavail').innerHTML; ok(/\^NDX<\/b> 2000년 이전~/.test(t) && /TQQQ<\/b> 2010-02-11~/.test(t), '2000년 전부터 있는 시세는 "2000년 이전"으로 표시', t);
+    const p = fresh({ settings: { sig: '^NDX', trd: 'TQQQ', cmp: '', s: '2010-06-01' } }), o = p.M.rows; p.M.first.TQQQ = '2010-02-11'; let fail = true, probes = 0; p.M.rows = (s, a, b) => { if (s !== '^NDX' || a >= '2009-01-01') return o(s, a, b); if (a < '1985-10-01') { probes++; if (fail) return []; } return [['1985-10-01', 100, 100], ['2000-01-03', 100, 100], ...o(s, a, b)].filter(r => r[0] >= a && r[0] <= b); };
+    await p.ready(); await p.ev('updAvail()'); let t = p.el('symavail').innerHTML; ok(/\^NDX<\/b> 2000년 이전~/.test(t) && /TQQQ<\/b> 2010-02-11~/.test(t), '첫 날짜를 확인하지 못하면 "2000년 이전"으로 표시', t);
+    fail = false; await p.ev('updAvail()'); t = p.el('symavail').innerHTML; ok(/\^NDX<\/b> 1985-10-01~/.test(t), '실제 첫 날짜를 표시', t); const n0 = probes; await p.ev('updAvail()'); ok(probes === n0, '첫 날짜는 한 번만 확인');
   }
 
   console.log('4-11) 상장 전 추정 스위치에 따라 시작일 기준이 바뀜');
