@@ -21,13 +21,11 @@ const tok = s => Object.fromEntries([...s.matchAll(/--([\w]+):(#[0-9a-f]{6})\b/g
   const L = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
   const cr = (a, b) => { const x = L(a), y = L(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
   const text = [['fg', 'card'], ['fg', 'bg'], ['fg', 'acs'], ['mut', 'card'], ['mut', 'bg'], ['mut', 'acs'], ['link', 'card'], ['link', 'acs'], ['up', 'card'], ['up', 'acs'], ['down', 'card'], ['down', 'acs'], ['ok', 'card'], ['ok', 'acs'], ['err', 'card'], ['warnfg', 'warnbg'], ['warnfg', 'acs'], ['onac', 'ac']];
-  const line = [['ctl', 'card'], ['ctl', 'bg'], ['ac', 'card'], ...[1, 2, 3, 4, 5, 6].map(i => ['l' + i, 'card']), ...[1, 2, 3, 4, 5, 6, 7, 8].map(i => ['k' + i, 'card']), ['p0', 'card'], ['p1', 'card']];
+  const line = [['ctl', 'card'], ['ctl', 'bg'], ['ac', 'card'], ...[1, 2, 3, 4, 5, 6].map(i => ['l' + i, 'card']), ...[1, 2, 3, 4, 5, 6, 7, 8].map(i => ['k' + i, 'card'])];
   ok(Object.keys(light).sort().join() === Object.keys(dark).sort().join(), '두 테마의 색 토큰 이름이 같음');
   for (const [nm, T] of [['밝은 테마', light], ['어두운 테마', dark]]) for (const [what, list, min] of [['글자 4.5 이상', text, 4.5], ['선·테두리 3.0 이상', line, 3]]) {
     const low = list.filter(([a, b]) => !T[a] || !T[b] || cr(T[a], T[b]) < min).map(([a, b]) => `${a}/${b} ${T[a] && T[b] ? cr(T[a], T[b]).toFixed(2) : '없음'}`); ok(!low.length, `${nm}: ${what} (${list.length}쌍)`, low);
   }
-  const hue = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), M = Math.max(r, g, b), d = M - Math.min(r, g, b); return 60 * (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4); };
-  for (const [nm, T] of [['밝은 테마', light], ['어두운 테마', dark]]) ok(Math.abs(hue(T.p0) - hue(T.p1)) < 12 && cr(T.p1, T.card) > 2 * cr(T.p0, T.card) && !T.p2, `${nm}: 하락 점수는 한 색이고 높을수록 뚜렷함`, [hue(T.p0), hue(T.p1), cr(T.p0, T.card), cr(T.p1, T.card)]);
   const heat = /PAL=|shape=|strokeStyle='#111'/, fixed = JS.split('\n').filter(l => /['":]#[0-9a-f]{3,6}\b/i.test(l) && !heat.test(l)); ok(!fixed.length, '스크립트에 고정 색이 없음(히트맵 제외)', fixed.map(l => l.slice(0, 80)));
 }
 

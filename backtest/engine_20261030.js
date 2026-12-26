@@ -193,32 +193,27 @@ function voteNow(px, tr) {
   const l = px.length - 1, v = voteSeries(px)[l], hold = v >= 0.5, dist = l >= 159 ? px[l] / ma(px, 160)[l] - 1 : NaN, z = tr && v >= 0 ? dist / atrSeries(px, tr, 20)[l] : NaN;
   return { v, hold, dist, z, p: Number.isFinite(z) ? (hold ? FLIP.hold : FLIP.cash)[FLIP.e.filter(x => z >= x).length] : NaN };
 }
-// ---- 고점 대비 하락 점수 ----
-// 신호 종목이 최근 고점(3개월, 1년)보다 얼마나 내렸는지를 '넘겨받은 첫날부터 그날까지'와 비교한 순위(0~1)이고, 두 고점의 순위를 평균한다. 0 = 신고가.
-// 높을수록 사기 좋은 때라는 뜻은 아니다. 그날까지의 종가만 쓰므로 미래를 보지 않는다. 결과의 이익·손실은 점수에 들어가지 않는다. 비교할 날이 SCORE_MIN 개보다 적으면 NaN.
-const SCORE_K = [63, 252], SCORE_MIN = 250;
-function buyScore(fp) {
-  const n = fp.length, out = Array(n).fill(0);
-  for (const k of SCORE_K) {
-    const q = [], a = []; // q: 최근 k 일 고점의 후보(값이 줄어드는 순서), a: 지금까지의 하락폭(정렬)
-    for (let i = 0; i < n; i++) {
-      while (q.length && fp[q[q.length - 1]] <= fp[i]) q.pop();
-      q.push(i); if (q[0] <= i - k) q.shift();
-      if (i < k - 1) { out[i] = NaN; continue; }
-      const d = fp[i] / fp[q[0]] - 1; let l = 0, h = a.length;
-      while (l < h) { const m = l + h >> 1; if (a[m] <= d) l = m + 1; else h = m; }
-      out[i] += a.length >= SCORE_MIN ? (a.length - l) / a.length / SCORE_K.length : NaN;
-      a.splice(l, 0, d);
-    }
-  }
-  return out;
+// ---- 내린 폭별 과거 승률 ----
+// 신호 종목이 최근 k 거래일(3년) 고점보다 내린 폭(0 이상). 그날까지의 종가만 쓴다. 봉이 k 개 모이기 전은 NaN
+const WIN_K = 756, WIN_E = [0.03, 0.1, 0.2, 0.3], WIN_H = [252, 504, 756];
+function dropSeries(fp, k) {
+  k = k || WIN_K; const q = []; // 최근 k 일 고점의 후보(값이 줄어드는 순서)
+  return fp.map((v, i) => { while (q.length && fp[q[q.length - 1]] <= v) q.pop(); q.push(i); if (q[0] <= i - k) q.shift(); return i < k - 1 ? NaN : 1 - v / fp[q[0]]; });
 }
-// 점수가 v 와 비슷했던(±0.1) 날의 다음 거래일에 매매 종목(px)을 사서 h 일(1년) 들고 있었을 때 이익이었던 비율. all = 아무 날에나 샀을 때. 마지막 날에 보여 주는 값이다
-// n = 날 수(이어진 날은 결과가 겹친다), k = 그중 h 거래일 이상 서로 떨어진 사례 수(앞에서부터 셈)
-function scoreWin(px, score, v, h) {
-  h = h || 252; let n = 0, k = 0, last = -Infinity, win = 0, N = 0, W = 0;
-  for (let i = 0; i + h + 1 < px.length; i++) { if (!(score[i] >= 0)) continue; const y = px[i + h + 1] > px[i + 1] ? 1 : 0; N++; W += y; if (Math.abs(score[i] - v) <= 0.1) { n++; win += y; if (i - last >= h) { k++; last = i; } } }
-  return { n, k, win: n ? win / n : NaN, all: N ? W / N : NaN };
+// 내린 폭의 구간 번호: 0 = 3% 이하, 1 = 10% 이하, 2 = 20% 이하, 3 = 30% 이하, 4 = 30% 넘게
+const winCell = d => WIN_E.filter(e => d > e).length;
+// drop[i] 를 본 다음 거래일 종가에 매매 종목(px)을 사서 h 거래일 뒤 종가에 판 결과를 구간별로 센다(세금·수수료 없음). 과거 기록이며 예측이 아니다
+// n = 날 수(이어진 날은 결과가 겹친다), w = 이익이었던 날 수, k = 그중 h 거래일 이상 서로 떨어진 사례 수(앞에서부터 셈), worst = 가장 나쁜 수익률. rows[구간][기간], all[기간] = 아무 날에나 샀을 때
+function winTable(px, drop) {
+  const mk = () => WIN_H.map(() => ({ n: 0, w: 0, k: 0, worst: NaN, last: -Infinity })), rows = [0, ...WIN_E].map(mk), all = mk();
+  WIN_H.forEach((h, j) => {
+    for (let i = 0; i + h + 1 < px.length; i++) {
+      if (!(drop[i] >= 0)) continue; const r = px[i + h + 1] / px[i + 1] - 1;
+      for (const a of [rows[winCell(drop[i])][j], all[j]]) { a.n++; if (r > 0) a.w++; if (!(r >= a.worst)) a.worst = r; if (i - a.last >= h) { a.k++; a.last = i; } }
+    }
+  });
+  for (const r of [...rows, all]) for (const a of r) delete a.last;
+  return { rows, all };
 }
 // r = { ty:'ma'|'roc'|'hv'|'vote', n, th } (vote 는 n = VOTE_N 고정, th 안 씀)
 const ruleFlags = (px, r) => r.ty === 'vote' ? levelFlags(voteSeries(px), 0.5 - 1e-9) : r.ty === 'roc' ? levelFlags(rocSeries(px, r.n), 0) : r.ty === 'hv' ? levelFlags(hvSeries(px, r.n), r.th) : crossFlags(px, r.n);
@@ -333,4 +328,4 @@ function statsLite(e, yrs) {
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
-if (typeof module !== 'undefined') module.exports = { buyScore, scoreWin, voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
+if (typeof module !== 'undefined') module.exports = { dropSeries, winCell, winTable, WIN_H, voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
