@@ -1,0 +1,45 @@
+# 화면 검사와 화면 찍기. 필요할 때만 손으로 실행한다: gh workflow run ui-check.yml
+name: ui-check
+on:
+  workflow_dispatch:
+    inputs:
+      patch:
+        description: '아직 올리지 않은 변경 (git diff 를 gzip 후 base64). 비우면 현재 코드'
+        required: false
+        default: ''
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: 변경 적용
+        env:
+          PATCH: ${{ inputs.patch }}
+        run: if [ -n "$PATCH" ]; then printf %s "$PATCH" | base64 -d | gunzip > /tmp/p.diff && git apply /tmp/p.diff && git diff --stat; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 브라우저와 한글 글꼴
+        run: |
+          npm i --no-save --no-package-lock playwright@1.49.1 && npx playwright install chromium
+          mkdir -p ~/.fonts && for w in Regular Bold; do curl -sSfL -o ~/.fonts/NotoSansKR-$w.otf https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/KR/NotoSansKR-$w.otf; done; fc-cache -f
+      - name: 화면 찍기
+        run: |
+          (cd backtest && MOCK=1 PORT=8190 exec python3 server_20261030.py > /tmp/server.log 2>&1) &
+          for i in $(seq 20); do curl -s -o /dev/null http://localhost:8190/ && break; sleep 0.5; done
+          mkdir -p shots; set -o pipefail
+          BASE=http://localhost:8190 OUT=shots node backtest/tests/ui_shots_20261226.js | tee shots/shots.txt
+      - name: 화면 통합 검사
+        if: always()
+        run: |
+          mkdir -p shots; set -o pipefail
+          BASE=http://localhost:8190 timeout 540 node backtest/tests/ui_checks_20261106.js 2>&1 | tee shots/ui_checks.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-shots
+          path: shots
+          retention-days: 7
