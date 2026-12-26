@@ -18,7 +18,7 @@ object AlertRules {
     const val MAX_RETRIES = 3
     const val RETRY_DELAY_MS = 20L * 60_000L
 
-    /** ty: "ma" 이평선 / "roc" / "hv". th 는 hv 기준값(0.25 = 25%). */
+    /** ty: "ma" 이평선 / "roc" / "hv" / "vote" 이평선 투표(n 은 VOTE_N). th 는 hv 기준값(0.25 = 25%). */
     data class Rule(
         val k: Int,
         val n: Int,
@@ -208,9 +208,52 @@ object AlertRules {
         return c
     }
 
+    val VOTE_A = intArrayOf(120, 130, 140, 150, 160, 170, 180, 190, 200)
+    val VOTE_B = intArrayOf(380, 410, 440, 470, 500, 530)
+    const val VOTE_N = 530
+    const val VOTE_EXTRA = 600L
+
+    private var votePx: DoubleArray? = null
+    private var voteV = DoubleArray(0)
+
+    private fun maCross(px: DoubleArray, i: Int, n: Int): Int {
+        if (i - n < 0) return 0
+        val la = ma(px, i - 1, n)
+        val lb = ma(px, i, n)
+        return if (px[i - 1] <= la && px[i] > lb) 1 else if (px[i - 1] >= la && px[i] < lb) -1 else 0
+    }
+
+    /** 보유에 투표한 조합의 비율 (엔진 voteSeries 와 동일). 같은 배열이면 다시 계산하지 않는다. */
+    @Synchronized
+    fun vote(px: DoubleArray): DoubleArray {
+        if (votePx === px) return voteV
+        val cnt = IntArray(px.size)
+        val longUp = VOTE_B.map { b -> BooleanArray(px.size) { maCross(px, it, b) > 0 } }
+        for (a in VOTE_A) {
+            val st = IntArray(VOTE_B.size) { -1 }
+            for (i in a - 1 until px.size) {
+                val c = maCross(px, i, a)
+                val above = if (px[i] > ma(px, i, a)) 1 else 0
+                for (k in st.indices) {
+                    if (longUp[k][i] || c > 0) st[k] = 1 else if (c < 0) st[k] = 0 else if (st[k] < 0) st[k] = above
+                    cnt[i] += st[k]
+                }
+            }
+        }
+        val v = DoubleArray(px.size) { if (it >= VOTE_N - 1) cnt[it].toDouble() / (VOTE_A.size * VOTE_B.size) else Double.NaN }
+        votePx = px
+        voteV = v
+        return v
+    }
+
     /** i 번째 날의 돌파: 1 상향, -1 하향, 0 없음 (엔진 ruleFlags 와 동일). */
     fun cross(px: DoubleArray, i: Int, r: Rule): Int {
         if (i < 1 || r.n < 2) return 0
+        if (r.ty == "vote") {
+            val v = vote(px)
+            if (!v[i - 1].isFinite() || !v[i].isFinite()) return 0
+            return if (v[i - 1] < 0.5 && v[i] >= 0.5) 1 else if (v[i - 1] >= 0.5 && v[i] < 0.5) -1 else 0
+        }
         val a: Double
         val b: Double
         val la: Double
@@ -230,6 +273,7 @@ object AlertRules {
     }
 
     private fun ruleName(r: Rule): String = when (r.ty) {
+        "vote" -> "규칙${r.k} 이평선 투표"
         "roc" -> "규칙${r.k} ROC${r.n}"
         "hv" -> "규칙${r.k} HV${r.n}(${fmtPct(r.th * 100)})"
         else -> if (r.k > 0) "이평${r.k} ${r.n}일선" else "${r.n}일선"
@@ -382,11 +426,12 @@ object AlertRules {
 
         for (r in sorted) {
             val name = ruleName(r)
-            if (r.n < 2 || last - 1 < (if (r.ty == "ma") r.n - 1 else r.n)) {
+            if (r.n < 2 || last - 1 < (if (r.ty == "ma" || r.ty == "vote") r.n - 1 else r.n)) {
                 rawDetails.add(null to "• $name: 데이터 부족")
                 continue
             }
             val st = when (r.ty) {
+                "vote" -> "종가 ${f2(px[last])} · 찬성률 ${f1(vote(px)[last] * 100.0)}% (기준 50%)"
                 "roc" -> "종가 ${f2(px[last])} · ${r.n}거래일 전보다 ${f1(roc(px, last, r.n) * 100.0)}%"
                 "hv" -> "HV${r.n} ${f1(hv(px, last, r.n) * 100.0)}% (기준 ${fmtPct(r.th * 100)})"
                 else -> {

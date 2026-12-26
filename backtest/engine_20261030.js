@@ -169,10 +169,36 @@ function levelFlags(v, th) {
   for (let i = 0; i < v.length; i++) { const ok = i > 0 && Number.isFinite(v[i - 1]) && Number.isFinite(v[i]); up.push(ok && v[i - 1] <= th && v[i] > th); dn.push(ok && v[i - 1] >= th && v[i] < th); }
   return { up, dn };
 }
-// r = { ty:'ma'|'roc'|'hv', n, th }
-const ruleFlags = (px, r) => r.ty === 'roc' ? levelFlags(rocSeries(px, r.n), 0) : r.ty === 'hv' ? levelFlags(hvSeries(px, r.n), r.th) : crossFlags(px, r.n);
+// ---- 이평선 투표 ----
+// 짧은 이평 120~200일(10일 간격) 9개 × 긴 이평 380~530일(30일 간격) 6개 = 54개 조합이 각각 보유(1)/현금(0)에 투표한다.
+// 조합마다: 짧은 선이나 긴 선을 상향 돌파하면 보유, 짧은 선을 하향 돌파하면 현금(같은 날이면 긴 선 우선). 첫 돌파 전에는 짧은 선 위면 보유, 아래면 현금.
+// 값 = 보유에 투표한 비율(0~1). 종가가 VOTE_N 개 모이기 전에는 NaN. 비율이 50% 이상이 되는 날 up, 미만이 되는 날 dn.
+const VOTE_A = [120, 130, 140, 150, 160, 170, 180, 190, 200], VOTE_B = [380, 410, 440, 470, 500, 530], VOTE_N = 530;
+function voteSeries(px) {
+  const n = px.length, cnt = Array(n).fill(0), B = VOTE_B.map(b => crossFlags(px, b).up);
+  for (const a of VOTE_A) {
+    const m = ma(px, a), c = crossFlags(px, a), st = VOTE_B.map(() => -1);
+    for (let i = a - 1; i < n; i++) for (let k = 0; k < st.length; k++) {
+      if (B[k][i] || c.up[i]) st[k] = 1; else if (c.dn[i]) st[k] = 0; else if (st[k] < 0) st[k] = px[i] > m[i] ? 1 : 0;
+      cnt[i] += st[k];
+    }
+  }
+  return cnt.map((v, i) => i >= VOTE_N - 1 ? v / (VOTE_A.length * VOTE_B.length) : NaN);
+}
+// 20거래일 안에 투표 신호가 반대로 바뀔 확률: ^NDX 1987~2026 에서 같은 상태였던 날의 비율.
+// 상태 = (종가 ÷ 160일 이평 − 1) ÷ ATR20. e 는 구간 경계(마지막 구간은 그 이상), hold = 보유 중 매도로, cash = 현금 중 매수로.
+const FLIP = { e: [-4, -2, -1, 0, 1, 2, 4, 6], hold: [0.07, 0.21, 0.47, 0.63, 0.64, 0.47, 0.28, 0.12, 0.04], cash: [0.42, 0.59, 0.80, 0.89, 0.89, 0.89, 0.89, 0.89, 0.89] };
+// 마지막 날의 투표 상태 { v 찬성 비율, hold, dist 160일선 이격, z, p 확률 }. tr 이 없으면(고가·저가 없음) z·p 는 NaN
+function voteNow(px, tr) {
+  const l = px.length - 1, v = voteSeries(px)[l], hold = v >= 0.5, dist = l >= 159 ? px[l] / ma(px, 160)[l] - 1 : NaN, z = tr && v >= 0 ? dist / atrSeries(px, tr, 20)[l] : NaN;
+  return { v, hold, dist, z, p: Number.isFinite(z) ? (hold ? FLIP.hold : FLIP.cash)[FLIP.e.filter(x => z >= x).length] : NaN };
+}
+// r = { ty:'ma'|'roc'|'hv'|'vote', n, th } (vote 는 n = VOTE_N 고정, th 안 씀)
+const ruleFlags = (px, r) => r.ty === 'vote' ? levelFlags(voteSeries(px), 0.5 - 1e-9) : r.ty === 'roc' ? levelFlags(rocSeries(px, r.n), 0) : r.ty === 'hv' ? levelFlags(hvSeries(px, r.n), r.th) : crossFlags(px, r.n);
 // 지표 첫 값에 필요한 시세 일수
-const ruleNeed = r => r.ty === 'roc' || r.ty === 'hv' ? r.n + 1 : r.n;
+const ruleNeed = r => r.ty === 'vote' ? VOTE_N + 1 : r.ty === 'roc' || r.ty === 'hv' ? r.n + 1 : r.n;
+// 투표는 지난 돌파를 기억하므로 시세를 이만큼(달력일) 더 받아 과거 상태를 맞춘다
+const VOTE_EXTRA = 600;
 
 // ---- HV 비중조절 ----
 // 비중 배수 = min(1, 목표 변동성 ÷ (신호 종목 HV × 매매 종목 배율)). 값이 없거나 HV 가 0 이면 1.
@@ -280,4 +306,4 @@ function statsLite(e, yrs) {
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
-if (typeof module !== 'undefined') module.exports = { synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
+if (typeof module !== 'undefined') module.exports = { voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };

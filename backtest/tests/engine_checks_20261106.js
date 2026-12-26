@@ -311,4 +311,13 @@ console.log('10) 비상 정지 + 고점 대비 하락 차단을 함께 켠 경�
   const x=cut(xs),o={delay:1+t%2,init,cashRate:.02,tax:.22,fee:.001,ox:x.map(v=>v*.99)},E2=day.map((od,i)=>od&&{...od,f:day.map((_,j)=>j===i)}).filter(Boolean),A=E.simulateTargets(ds,x,null,O,o),C=E.simulateTargets(ds,x,null,E2,o);ok(S0(A.eq)===S0(C.eq)&&S0(A.w)===S0(C.w)&&A.trades===C.trades,'체결 결과가 단순 구현과 다름',{t});
   const no=F.map(()=>false),sim=v=>S0(E.simulateTargets(ds,x,null,v,{...o,sigs:true}));ok(sim(E.peakEvents(Q,no,init,p))===sim(Q)&&sim(E.peakEvents(E.brakeEvents(evs,no,init),B,init,p))===sim(E.peakEvents(evs,B,init,p)),'한쪽이 한 번도 막지 않으면 다른 쪽만 켠 결과와 같음',{t})}
  ok(both>500&&only.every(v=>v>500)&&rel>100&&hvN>100,'겹침·단독·복귀가 충분해야 검사가 의미 있음',{both,only,rel,hvN});console.log('   둘 다 막음',both,'일, 정지만',only[0],'일, 차단만',only[1],'일, 복귀',rel,'건')}
+console.log('11) 이평선 투표 — 날짜별 단순 구현과 일치');
+{let up=0,dn=0;for(let t=0;t<6;t++){const n=1500,px=[100];for(let i=1;i<n;i++)px.push(px[i-1]*Math.exp((Math.random()-.495)*.04));
+  const v=E.voteSeries(px),f=E.ruleFlags(px,{ty:'vote',n:530}),A=(i,k)=>px.slice(i-k+1,i+1).reduce((a,b)=>a+b)/k,L=[120,130,140,150,160,170,180,190,200],G=[380,410,440,470,500,530],memo={},av=(i,k)=>memo[i+'|'+k]??(memo[i+'|'+k]=A(i,k));
+  const cr=(i,k)=>i<k?0:px[i-1]<=av(i-1,k)&&px[i]>av(i,k)?1:px[i-1]>=av(i-1,k)&&px[i]<av(i,k)?-1:0;
+  const last=(d,a,b)=>{for(let i=d;i>=a-1;i--){if(cr(i,b)===1)return 1;const c=cr(i,a);if(c)return c>0?1:0;if(i===a-1)return px[i]>av(i,a)?1:0}};let good=true;
+  for(let d=528;d<n;d+=41){let c=0;for(const a of L)for(const b of G)c+=last(d,a,b);if(d<529?!Number.isNaN(v[d]):v[d]!==c/54)good=false}ok(good,'찬성률이 단순 구현과 다름',{t});
+  let g2=true;for(let i=1;i<n;i++){const u=v[i-1]<.5&&v[i]>=.5,w=v[i-1]>=.5&&v[i]<.5;if(f.up[i]!==u||f.dn[i]!==w)g2=false;up+=u;dn+=w}ok(g2,'50% 기준 신호',{t});
+  const w=E.voteNow(px,px.map(()=>.02));ok(w.v===v[n-1]&&w.hold===(w.v>=.5)&&w.p>0&&w.p<1&&Number.isNaN(E.voteNow(px,null).p),'지금 상태와 확률',w)}
+ ok(up>10&&dn>10,'신호가 있어야 검사가 의미 있음',{up,dn});ok(E.ruleNeed({ty:'vote',n:530})===531&&E.FLIP.hold.length===E.FLIP.e.length+1&&E.FLIP.cash.length===E.FLIP.e.length+1,'필요 일수와 확률표 길이')}
 console.log(bad?`\n실패 ${bad} / 검사 ${checks}`:`\n모든 엔진 검사 통과 (${checks}개 조건 + 퍼즈)`);process.exit(bad?1:0);

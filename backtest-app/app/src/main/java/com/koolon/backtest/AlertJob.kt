@@ -37,7 +37,7 @@ object AlertJob {
             if (r.optBoolean("bottom", false)) continue // 옛 설정의 바닥 신호(삭제된 규칙)
             val k = if (r.has("k") && !r.isNull("k")) r.optInt("k", i + 1) else i + 1
             val n = r.optInt("n", 0)
-            val ty = r.optString("ty", "ma").let { if (it == "roc" || it == "hv") it else "ma" }
+            val ty = r.optString("ty", "ma").let { if (it == "roc" || it == "hv" || it == "vote") it else "ma" }
             val th = optFiniteDouble(r, "th", 0.0)
             val up = optFiniteDouble(r, "up", -1.0).let { if (it.isFinite() && it >= 0.0) it else -1.0 }
             val dn = optFiniteDouble(r, "dn", -1.0).let { if (it.isFinite() && it >= 0.0) it else -1.0 }
@@ -107,7 +107,7 @@ object AlertJob {
             // HV 비중조절·비상 정지·하락 차단은 백테스트 시작일부터 목표 비중을 이어 계산하므로 그 앞 워밍업까지 받는다
             val startDate = (hv?.start ?: bk?.start ?: pk?.start)?.let { try { LocalDate.parse(it) } catch (e: Exception) { null } }
             val origin = if (startDate != null && startDate.isBefore(targetDate)) startDate else targetDate
-            val from = origin.minusDays((maxN * 1.6).toLong() + 30).toString()
+            val from = origin.minusDays((maxN * 1.6).toLong() + 30 + (if (parsedRules.any { it.ty == "vote" }) AlertRules.VOTE_EXTRA else 0L)).toString()
 
             val (body, _) = Yahoo.prices(sig, from, endDate, 10000, 15000)
             val arr = JSONArray(body)

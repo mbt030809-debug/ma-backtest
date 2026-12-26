@@ -170,11 +170,15 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
 
   console.log('4-2) 지표 교체(이평선·ROC·HV): run = sweep = prepScan');
   {
-    const cases = { 'ROC': [{ rules: [{ on: true, ty: 'roc', n: 100, up: '100', dn: '0' }] }], 'HV 기준 돌파': [{ rules: [{ on: true, ty: 'hv', th: '69', n: 20, up: '0', dn: '100' }] }],
+    const cases = { '이평선 투표': [{ s: '2009-01-02', bkon: true, bky: 'atr', bkn: '30', bkt: '3', rules: [{ on: true, ty: 'vote', n: 7, up: '100', dn: '0', du: '2', dd: '1', fu: 'o', fd: 'o' }] }], 'ROC': [{ rules: [{ on: true, ty: 'roc', n: 100, up: '100', dn: '0' }] }], 'HV 기준 돌파': [{ rules: [{ on: true, ty: 'hv', th: '69', n: 20, up: '0', dn: '100' }] }],
       '이평선 + ROC(시가·지연)': [{ rules: [{ on: true, n: 40, up: '100', dn: '0', fu: 'o', dd: '2' }, { on: true, ty: 'roc', n: 120, up: '70', dn: '' }] }] };
     for (const [nm, c] of Object.entries(cases)) {
       const p = fresh({ settings: c[0] }); await p.ready(); const r = await three(p, 'GLD'); ok(r.same, nm + ': 세 경로가 같음', r); p.el('alt').value = ''; await p.ev('run()');
       const T = p.ev('_last[2].trades.map(t=>t.rule)'); ok(T.length > 3 && !p.el('err').textContent, nm + ': 체결 있음', T.length); }
+    { const p = fresh({ settings: { rules: [{ on: true, n: 40, up: '100', dn: '0', du: '3' }, { on: true, n: 90, up: '100', dn: '' }] } }); await p.ready(); const was = p.ev('JSON.stringify(RULES.map(r=>[r.on,r.ty,r.n,r.du]))'); await p.ev("$('voteSet').onclick()");
+      const a = JSON.parse(p.ev('JSON.stringify(activeRules())')), t = p.el('state').innerHTML, v = p.ev('_last[2].now.vote'); ok(a.length === 1 && a[0].ty === 'vote' && a[0].n === 530 && a[0].du === 2 && a[0].fu === 'o' && p.el('bkon').checked, '투표로 설정: 투표 규칙만 켜고 비상 정지를 켬', a);
+      ok(t.includes('투표 찬성률 <b>' + Math.round(v.v * 100) + '%') && t.includes('오를 확률이 아닙니다'), '찬성률 표시', t); ok(p.ev('voteTxt({v:.6,hold:true,dist:.01,z:.5,p:.64},false)').includes('매도 신호 확률 <b>약 64%') && !p.ev('voteTxt({v:.6,hold:true,dist:.01,z:.5,p:.64},true)').includes('신호 확률') && !p.ev('voteTxt({v:.6,hold:true,dist:.01,z:NaN,p:NaN},false)').includes('신호 확률'), '확률: 비상 정지 중이거나 고저가가 없으면 숨김');
+      const al = p.ev('JSON.stringify(alCfg().rules)'); ok(/"ty":"vote","n":530/.test(al), '알림 설정에 투표 전달', al); await p.ev('doUndo()'); ok(p.ev('JSON.stringify(RULES.map(r=>[r.on,r.ty,r.n,r.du]))') === was, '되돌리면 원래 규칙'); }
     const p = fresh({ settings: { en3: true, bt3: '20', rules: [{ on: true, n: 144, up: '100', dn: '0' }] } }); await p.ready();
     ok(!/바닥/.test(p.el('ctx').innerHTML + p.el('trd2').innerHTML) && p.ev('RULES[0].ty') === 'ma', '바닥 신호가 켜진 옛 설정: 바닥 신호 없이 이평선으로 열림');
     p.ev("setType(RULES[0],'roc');renderRules()"); let r = p.ev('({...RULES[0]})'); ok(r.ty === 'roc' && r.n === 252 && r.up === '100' && r.dn === '0' && /ROC/.test(p.el('rulesBox').innerHTML), 'ROC 로 교체하면 252일·위 100%·아래 0%', r);
