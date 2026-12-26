@@ -320,10 +320,14 @@ console.log('11) 이평선 투표 — 날짜별 단순 구현과 일치');
   let g2=true;for(let i=1;i<n;i++){const u=v[i-1]<.5&&v[i]>=.5,w=v[i-1]>=.5&&v[i]<.5;if(f.up[i]!==u||f.dn[i]!==w)g2=false;up+=u;dn+=w}ok(g2,'50% 기준 신호',{t});
   const w=E.voteNow(px,px.map(()=>.02));ok(w.v===v[n-1]&&w.hold===(w.v>=.5)&&w.p>0&&w.p<1&&Number.isNaN(E.voteNow(px,null).p),'지금 상태와 확률',w)}
  ok(up>10&&dn>10,'신호가 있어야 검사가 의미 있음',{up,dn});ok(E.ruleNeed({ty:'vote',n:530})===531&&E.FLIP.hold.length===E.FLIP.e.length+1&&E.FLIP.cash.length===E.FLIP.e.length+1,'필요 일수와 확률표 길이')}
-console.log('12) 추가 매수 확률');
-{let R=1;const rn=()=>(R=R*16807%2147483647)/2147483647,e=[100],d=[];for(let i=0;i<3000;i++){d.push(.1*Math.sin(i/97)+.02*rn());if(i)e.push(e[i-1]*Math.exp((rn()-.5)*.03+.004*Math.cos(i/97)))}
- const M=E.addProb(e,d),H=63;ok(M.p.slice(0,563).every(Number.isNaN)&&M.p.slice(563).every(v=>v>0&&v<1),'첫 500개 사례 전에는 없음, 그 뒤에는 매일 0~1');
- for(const t of [563,1200,2999]){let a=0,b=0,u=0,z=0;for(let j=0;j+H+1<=t;j++){const w=e[j+H+1]>e[j+1]?1:0,k=Math.round(d[j]*100)-Math.round(d[t]*100);a++;b+=w;if(Math.abs(k)<=12){const g=Math.exp(-k*k/18);u+=g*w;z+=g}}const base=(b+126)/(a+252);ok(close(M.p[t],(u+504*base)/(z+504)),'단순 계산과 일치',[t,M.p[t]]);if(t===2999)ok(close(M.base,base)&&M.n===a,'평소 비율·사례 수')}
- let g=true;for(const c of [300,900,1700,2600,2999])if(!E.addProb(e.slice(0,c),d.slice(0,c)).p.every((v,i)=>Object.is(v,M.p[i])))g=false;ok(g,'과거 날짜의 확률은 그 뒤 자료가 있어도 없어도 같음(미래를 보지 않음)');
- const q=d.map((v,i)=>i<900||i===2999?NaN:v),N=E.addProb(e,q);ok(N.p.slice(563).every(v=>v>0&&v<1)&&close(N.p[2999],N.base),'이평선이 없는 날은 평소 비율')}
+console.log('12) 매수 시 이득 확률');
+{let R=1;const rn=()=>(R=R*16807%2147483647)/2147483647,px=[100],d=[];for(let i=0;i<4000;i++){d.push(.5*Math.sin(i/300)+.03*rn());if(i)px.push(px[i-1]*Math.exp((rn()-.49)*.03-.002*Math.sin(i/300)))}
+ for(const h of [100,504]){const M=E.buyProb(px,d,h),s0=500+h;ok(M.p.slice(0,s0).every(Number.isNaN)&&M.p.slice(s0).every(v=>v>0&&v<1),'첫 500개 사례 전에는 없음, 그 뒤에는 매일 0~1',h);
+ ok(M.curve.length===141&&M.curve.every((v,k)=>!k||v<=M.curve[k-1]+1e-12),'싸게 살수록 확률이 낮아지지 않음');
+ let g=true;for(const c of [900,1700,2600,3999])if(!E.buyProb(px.slice(0,c),d.slice(0,c),h).p.every((v,i)=>Object.is(v,M.p[i])))g=false;ok(g,'과거 날짜의 확률은 그 뒤 자료가 있어도 없어도 같음(미래를 보지 않음)');
+ { // 단순 구현: 칸별 비율 → 단조 회귀(최대최소 공식)
+  const t=3999,cl=v=>Math.max(0,Math.min(140,Math.round(v*100+60))),J=[];for(let j=0;j+h+1<=t;j++)J.push([cl(d[j]),px[j+h+1]>px[j+1]?1:0]);const base=(J.reduce((s,q)=>s+q[1],0)+2*h)/(J.length+4*h),v=[],z=[];for(let c=0;c<=140;c++){let u=0,m=0;for(const[k,w]of J)if(Math.abs(k-c)<=15){const q=Math.exp(-((k-c)**2)/50);u+=q*w;m+=q}v.push((u+2*h*base)/(m+2*h));z.push(m+1)}
+  let same=close(M.base,base)&&M.n===J.length;for(let c=0;c<=140;c+=7){let lo=1;for(let a=0;a<=c;a++){let hi=0,u=0,m=0;for(let b=a;b<=140;b++){u+=v[b]*z[b];m+=z[b];if(b>=c)hi=Math.max(hi,u/m)}lo=Math.min(lo,hi)}if(Math.abs(lo-M.curve[c])>1e-9)same=false}ok(same,'단순 계산과 일치',h)}
+ const q=d.map((v,i)=>i<900||i===3999?NaN:v),N=E.buyProb(px,q,h);ok(N.p.slice(s0).every(v=>v>0&&v<1)&&close(N.p[3999],N.base),'이평선이 없는 날은 평소 비율')}
+ {const a=E.buyProb(px,d).p,b=E.buyProb(px,d,504).p;ok(a.every((v,i)=>Object.is(v,b[i])),'기본은 2년(504거래일)')}ok(E.buyProb(px.slice(0,300),d.slice(0,300)).p.every(Number.isNaN),'짧은 자료')}
 console.log(bad?`\n실패 ${bad} / 검사 ${checks}`:`\n모든 엔진 검사 통과 (${checks}개 조건 + 퍼즈)`);process.exit(bad?1:0);

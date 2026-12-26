@@ -193,28 +193,37 @@ function voteNow(px, tr) {
   const l = px.length - 1, v = voteSeries(px)[l], hold = v >= 0.5, dist = l >= 159 ? px[l] / ma(px, 160)[l] - 1 : NaN, z = tr && v >= 0 ? dist / atrSeries(px, tr, 20)[l] : NaN;
   return { v, hold, dist, z, p: Number.isFinite(z) ? (hold ? FLIP.hold : FLIP.cash)[FLIP.e.filter(x => z >= x).length] : NaN };
 }
-// ---- 추가 매수 확률 ----
-// 그날 종가를 보고 다음 거래일부터 이 전략에 돈을 넣어 규칙대로 ADD_H 거래일(약 3개월) 따라가면 이익일 확률. e = 전략의 날마다 평가액.
-// 쉬는 때 넣은 돈은 규칙대로 현금으로 기다렸다가 매수 신호에 산다. 그래서 어느 날이든 뜻이 같고, 매수·매도로 상태가 바뀌어도 튀지 않는다.
-// dist = 가장 긴 이평선과의 거리(종가 ÷ 이평 − 1). 거리가 비슷했던 날(1%p 칸, 가까울수록 크게 셈)의 결과를 모으고, 사례가 적을수록 평소 비율 쪽으로 당긴다.
-// 미래를 보지 않는다: 어떤 날의 확률에는 그날까지 3개월이 다 지난 사례만 쓴다. 사례가 ADD_MIN 개보다 적은 맨 처음은 NaN.
-// 결과: { p 날마다의 확률, base 마지막 날의 평소 비율(모든 날), n 사례 수(날) }
-const ADD_H = 63, ADD_MIN = 500, ADD_W = 8; // ADD_W: 서로 겹치지 않는 3개월 8개만큼의 평소 비율을 섞는다
-function addProb(e, dist) {
-  const n = e.length, H = 12, NC = 100, cn = Array(NC + 1).fill(0), cw = Array(NC + 1).fill(0), p = Array(n).fill(NaN);
-  const K = Array.from({ length: 2 * H + 1 }, (_, k) => Math.exp(-((k - H) ** 2) / 18)), cell = v => Math.max(0, Math.min(NC, Math.round(v * 100) + 40)); // 칸: -40%~+60%
-  let a = 0, b = 0, base = NaN;
+// ---- 매수 시 이득 확률 ----
+// 그날 종가를 보고 다음 거래일(종가)에 매매 종목을 사서 h 거래일 들고 있으면 이득일 확률. 매매 규칙(매도 신호)과는 상관없다.
+// px = 매매 종목 가격, dist = 신호 종목이 가장 긴 이평선보다 얼마나 비싼지(종가 ÷ 이평 − 1).
+// 비슷한 거리(1%p 칸, 가까울수록 크게 셈)에서 산 과거 결과를 모으고, 사례가 적을수록 평소 비율 쪽으로 당긴다.
+// 같은 날의 표에서는 싸게 살수록 확률이 낮아지지 않게 맞춘다(단조 회귀: 순서가 뒤집힌 이웃 칸은 합쳐 평균). 자료가 그 순서를 뒷받침하지 않으면 평평해진다.
+// 미래를 보지 않는다: 어떤 날의 확률에는 그날까지 h 일이 다 지난 사례만 쓴다. 사례가 BUY_MIN 개보다 적은 맨 처음은 NaN.
+// 결과: { p 날마다의 확률, base 평소 비율, n 사례 수(날), curve 마지막 날의 표(칸 k = 거리 (k-60)%) }
+const BUY_H = 504, BUY_MIN = 500;
+function buyProb(px, dist, h) {
+  h = h || BUY_H;
+  const n = px.length, H = 15, NC = 140, cn = Array(NC + 1).fill(0), cw = Array(NC + 1).fill(0), p = Array(n).fill(NaN), W = 2 * h;
+  const K = Array.from({ length: 2 * H + 1 }, (_, k) => Math.exp(-((k - H) ** 2) / 50)), pos = v => Math.max(0, Math.min(NC, v * 100 + 60)); // 칸: -60%~+80%
+  let a = 0, b = 0, base = NaN, curve = null;
   for (let i = 0; i < n; i++) {
-    const j = i - ADD_H - 1; // j 날에 정해 j+1 날에 넣은 돈의 결과가 오늘 정해진다
-    if (j >= 0) { const win = e[i] > e[j + 1] ? 1 : 0; a++; b += win; if (Number.isFinite(dist[j])) { const c = cell(dist[j]); cn[c]++; cw[c] += win; } }
-    if (a < ADD_MIN) continue;
-    base = (b + 2 * ADD_H) / (a + 4 * ADD_H); p[i] = base;
-    if (!Number.isFinite(dist[i])) continue;
-    const c = cell(dist[i]), W = ADD_W * ADD_H; let u = W * base, z = W;
-    for (let k = -H; k <= H; k++) if (c + k >= 0 && c + k <= NC) { u += K[k + H] * cw[c + k]; z += K[k + H] * cn[c + k]; }
-    p[i] = u / z;
+    const j = i - h - 1; // j 날에 정해 j+1 날에 산 결과가 오늘 정해진다
+    if (j >= 0) { const win = px[i] > px[j + 1] ? 1 : 0; a++; b += win; if (Number.isFinite(dist[j])) { const c = Math.round(pos(dist[j])); cn[c]++; cw[c] += win; } }
+    if (a < BUY_MIN) continue;
+    base = (b + 2 * h) / (a + 4 * h);
+    const S = []; // [확률, 무게, 칸 수]
+    for (let c = 0; c <= NC; c++) {
+      let u = 0, z = 0;
+      for (let k = Math.max(-H, -c); k <= H && c + k <= NC; k++) { u += K[k + H] * cw[c + k]; z += K[k + H] * cn[c + k]; }
+      let q = [(u + W * base) / (z + W), z + 1, 1];
+      while (S.length && S[S.length - 1][0] < q[0]) { const r = S.pop(), t = r[1] + q[1]; q = [(r[0] * r[1] + q[0] * q[1]) / t, t, r[2] + q[2]]; }
+      S.push(q);
+    }
+    curve = []; for (const q of S) for (let k = 0; k < q[2]; k++) curve.push(q[0]);
+    if (!Number.isFinite(dist[i])) { p[i] = base; continue; }
+    const x = pos(dist[i]), f = Math.floor(x), g = Math.min(NC, f + 1); p[i] = curve[f] + (curve[g] - curve[f]) * (x - f);
   }
-  return { p, base, n: a };
+  return { p, base, n: a, curve };
 }
 // r = { ty:'ma'|'roc'|'hv'|'vote', n, th } (vote 는 n = VOTE_N 고정, th 안 씀)
 const ruleFlags = (px, r) => r.ty === 'vote' ? levelFlags(voteSeries(px), 0.5 - 1e-9) : r.ty === 'roc' ? levelFlags(rocSeries(px, r.n), 0) : r.ty === 'hv' ? levelFlags(hvSeries(px, r.n), r.th) : crossFlags(px, r.n);
@@ -329,4 +338,4 @@ function statsLite(e, yrs) {
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
-if (typeof module !== 'undefined') module.exports = { addProb, voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
+if (typeof module !== 'undefined') module.exports = { buyProb, voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
