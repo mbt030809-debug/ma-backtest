@@ -193,6 +193,28 @@ function voteNow(px, tr) {
   const l = px.length - 1, v = voteSeries(px)[l], hold = v >= 0.5, dist = l >= 159 ? px[l] / ma(px, 160)[l] - 1 : NaN, z = tr && v >= 0 ? dist / atrSeries(px, tr, 20)[l] : NaN;
   return { v, hold, dist, z, p: Number.isFinite(z) ? (hold ? FLIP.hold : FLIP.cash)[FLIP.e.filter(x => z >= x).length] : NaN };
 }
+// ---- 중간 추가 매수 확률 ----
+// 보유 구간(w > 0)마다 가격이 이평선 위(1)/아래(0)로 처음 나타난 날에 추가로 샀다고 보고, 그 구간이 끝날 때(실제 매도 체결) 이익이었는지 센다.
+// 그날 종가를 보고 다음 거래일 시가(ox 가 없으면 종가)에 사고 수수료를 양쪽에 낸다. 한 보유 구간은 상태마다 한 번만 센다. 아직 끝나지 않은 구간과 다음 날 바로 파는 날은 뺀다.
+// 결과: { now: 지금 상태(보유 중이 아니면 null), s: [아래, 위] = { n, win, avg 평균 수익, worst 가장 나쁜 결과, dip 도중 최저 } }
+function midBuy(px, ox, w, above, list, fee) {
+  const n = px.length, held = i => w[i] > 0.01, s = [0, 1].map(() => ({ n: 0, win: 0, avg: 0, worst: 0, dip: 0 })), out = {};
+  for (const t of list) if (t.side === 'S' && t.asset === 'X' && t.rule !== '세금 납부용 매도') out[t.i] = t.price;
+  for (let a = 0; a < n; a++) {
+    if (!held(a)) continue;
+    let x = a; while (x < n && held(x)) x++;
+    if (x < n) for (const k of [0, 1]) {
+      let j = a; while (j < x - 1 && above[j] !== k) j++;
+      if (j >= x - 1) continue;
+      const buy = ox && ox[j + 1] > 0 ? ox[j + 1] : px[j + 1], r = (out[x] || px[x]) / buy * (1 - fee) ** 2 - 1, q = s[k];
+      q.n++; if (r > 0) q.win++; q.avg += r; q.worst = Math.min(q.worst, r);
+      for (let i = j + 1; i < x; i++) q.dip = Math.min(q.dip, px[i] / buy - 1);
+    }
+    a = x;
+  }
+  for (const q of s) q.avg = q.n ? q.avg / q.n : NaN;
+  return { now: held(n - 1) ? above[n - 1] : null, s };
+}
 // r = { ty:'ma'|'roc'|'hv'|'vote', n, th } (vote 는 n = VOTE_N 고정, th 안 씀)
 const ruleFlags = (px, r) => r.ty === 'vote' ? levelFlags(voteSeries(px), 0.5 - 1e-9) : r.ty === 'roc' ? levelFlags(rocSeries(px, r.n), 0) : r.ty === 'hv' ? levelFlags(hvSeries(px, r.n), r.th) : crossFlags(px, r.n);
 // 지표 첫 값에 필요한 시세 일수
@@ -306,4 +328,4 @@ function statsLite(e, yrs) {
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
-if (typeof module !== 'undefined') module.exports = { voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
+if (typeof module !== 'undefined') module.exports = { midBuy, voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
