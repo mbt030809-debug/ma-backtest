@@ -321,7 +321,11 @@ console.log('11) 이평선 투표 — 날짜별 단순 구현과 일치');
   const w=E.voteNow(px,px.map(()=>.02));ok(w.v===v[n-1]&&w.hold===(w.v>=.5)&&w.p>0&&w.p<1&&Number.isNaN(E.voteNow(px,null).p),'지금 상태와 확률',w)}
  ok(up>10&&dn>10,'신호가 있어야 검사가 의미 있음',{up,dn});ok(E.ruleNeed({ty:'vote',n:530})===531&&E.FLIP.hold.length===E.FLIP.e.length+1&&E.FLIP.cash.length===E.FLIP.e.length+1,'필요 일수와 확률표 길이')}
 console.log('12) 중간 추가 매수 확률');
-{const px=[10,11,12,9,10,8,8,10,12,15,14,20],ox=px.map(v=>v-.5),w=[1,1,1,1,0,0,1,1,1,0,1,1],ab=[1,1,1,0,0,0,0,0,1,1,1,0],L=[{i:4,side:'S',asset:'X',rule:'이평',price:9.5},{i:7,side:'S',asset:'X',rule:'세금 납부용 매도',price:1},{i:9,side:'S',asset:'X',rule:'이평',price:14}],m=E.midBuy(px,ox,w,ab,L,0);
+{const px=[10,11,12,9,10,8,8,10,12,15,14,20],ox=px.map(v=>v-.5),w=[1,1,1,1,0,0,1,1,1,0,1,1],ab=[1,1,1,0,0,0,0,0,1,1,1,0],L=[{i:4,side:'S',asset:'X',rule:'이평',price:9.5},{i:7,side:'S',asset:'X',rule:'세금 납부용 매도',price:1},{i:9,side:'S',asset:'X',rule:'이평',price:14}],ds=ab.map(v=>v?.01:-.01),m=E.midBuy(px,ox,w,ds,L,0);
  ok(m.now===0&&m.s[1].n===1&&m.s[1].win===0&&close(m.s[1].worst,9.5/10.5-1)&&close(m.s[1].dip,9/10.5-1),'위: 첫날 다음 시가에 사서 매도 체결가로 끝남, 다음 날 파는 날은 뺌',m);
- ok(m.s[0].n===1&&m.s[0].win===1&&close(m.s[0].avg,14/9.5-1),'아래: 끝나지 않은 보유는 뺌, 세금 매도는 끝이 아님',m);ok(E.midBuy(px,null,w.map(()=>0),ab,[],0).now===null&&E.midBuy(px,null,w,ab,L,.01).s[0].avg<14/10-1,'쉬는 때, 시가 없음, 수수료')}
+ ok(m.s[0].n===1&&m.s[0].win===1&&close(m.s[0].avg,14/9.5-1),'아래: 끝나지 않은 보유는 뺌, 세금 매도는 끝이 아님',m);ok(E.midBuy(px,null,w.map(()=>0),ds,[],0).now===null&&E.midBuy(px,null,w,ds,L,.01).s[0].avg<14/10-1,'쉬는 때, 시가 없음, 수수료')}
+{ // 거리별 확률: 아래(-5%)에서 산 구간은 모두 이익, 위(+5%)는 5번 중 1번 이익
+ const px=[],w=[],d=[],L=[];for(let t=0;t<30;t++){const dn=t%2,good=dn||t%10===0;px.push(100,100,good?110:90,100);w.push(1,1,0,0);d.push(dn?-.05:.05,dn?-.05:.05,0,0);L.push({i:t*4+2,side:'S',asset:'X',rule:'이평',price:good?110:90})}
+ px.push(100,100,100);w.push(1,1,1);d.push(-.05,.05,-.5);const p=E.midBuy(px,null,w,d,L,0).p,n=px.length;ok(close(p[n-3],1)&&close(p[n-2],.2)&&close(p[n-1],1)&&Number.isNaN(p[2]),'거리별 이익 확률, 먼 거리는 가장 가까운 값, 쉬는 날은 없음',p.slice(-3));
+ ok(E.midBuy(px.slice(0,20),null,w.slice(0,20),d.slice(0,20),L.slice(0,5),0).p.every(Number.isNaN),'사례가 적으면 확률을 만들지 않음')}
 console.log(bad?`\n실패 ${bad} / 검사 ${checks}`:`\n모든 엔진 검사 통과 (${checks}개 조건 + 퍼즈)`);process.exit(bad?1:0);

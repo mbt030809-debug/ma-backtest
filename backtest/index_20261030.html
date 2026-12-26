@@ -4,10 +4,10 @@
 <style>
 /* 색 토큰: 이익·매수·상향=--up, 손실·매도·하향=--down, 오류=--err, 체결·정상=--ok. --l1~6 차트 선, --k1~8 규칙 */
 :root{color-scheme:light dark;--bg:#f3f5f9;--card:#ffffff;--fg:#1c2230;--mut:#5a6274;--bd:#dfe3ec;--ctl:#7d8699;--ac:#1f5ae0;--onac:#ffffff;--link:#1f5ae0;--acs:#e8f0ff;--up:#c2255c;--down:#1864ab;--ok:#237a35;--err:#c92a2a;--warnfg:#8f4a00;--warnbg:#fff4e6;--warnbd:#ffd8a8;
---l1:#2b6cf6;--l2:#d9480f;--l3:#2b8a3e;--l4:#9c36b5;--l5:#b86e00;--l6:#0c8599;--k1:#9c36b5;--k2:#0b7285;--k3:#d9480f;--k4:#4263eb;--k5:#2b8a3e;--k6:#c2255c;--k7:#b86e00;--k8:#495057;
+--l1:#2b6cf6;--l2:#d9480f;--l3:#2b8a3e;--l4:#9c36b5;--l5:#b86e00;--l6:#0c8599;--k1:#9c36b5;--k2:#0b7285;--k3:#d9480f;--k4:#4263eb;--k5:#2b8a3e;--k6:#c2255c;--k7:#b86e00;--k8:#495057;--p0:#8f7bea;--p1:#0f8f86;--p2:#a84300;
 --f1:18px;--f2:16px;--f3:14px;--f4:12px;--fk:20px;--r1:8px;--r2:12px;--tap:48px}
 @media(prefers-color-scheme:dark){:root{--bg:#10131a;--card:#1a1f2d;--fg:#e6e9f0;--mut:#a3acc0;--bd:#2c3347;--ctl:#6b7590;--ac:#6d9bff;--onac:#0b1220;--link:#8ab0ff;--acs:#1f2a44;--up:#ff7aa5;--down:#6cb6ff;--ok:#69db7c;--err:#ff8787;--warnfg:#ffc078;--warnbg:#3a2a12;--warnbd:#5c4420;
---l1:#6d9bff;--l2:#ff922b;--l3:#51cf66;--l4:#da77f2;--l5:#fcc419;--l6:#3bc9db;--k1:#da77f2;--k2:#3bc9db;--k3:#ff922b;--k4:#91a7ff;--k5:#69db7c;--k6:#faa2c1;--k7:#fcc419;--k8:#ced4da}}
+--l1:#6d9bff;--l2:#ff922b;--l3:#51cf66;--l4:#da77f2;--l5:#fcc419;--l6:#3bc9db;--k1:#da77f2;--k2:#3bc9db;--k3:#ff922b;--k4:#91a7ff;--k5:#69db7c;--k6:#faa2c1;--k7:#fcc419;--k8:#ced4da;--p0:#7f6bff;--p1:#1fb8a6;--p2:#ffe63b}}
 *{box-sizing:border-box}html{scroll-padding-top:60px;scroll-padding-bottom:76px;-webkit-text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--fg);font:var(--f3)/1.5 system-ui,sans-serif}
 main{max-width:980px;margin:0 auto;padding:0 12px 40px}
 .top{display:flex;align-items:baseline;justify-content:space-between;padding:6px 2px 0}h1{font-size:var(--f3);font-weight:700;margin:0;color:var(--mut)}h2{font-size:var(--f2);font-weight:700;margin:0 0 8px}
@@ -64,7 +64,7 @@ details>summary{cursor:pointer;min-height:var(--tap);padding:12px 0}details.sub{
 th:first-child,td:first-child{text-align:left;white-space:normal;word-break:keep-all;overflow-wrap:break-word;max-width:132px;padding-left:0;position:sticky;left:0;z-index:1;background:var(--card)}.swr td,.altr td{padding-top:12px;padding-bottom:12px;cursor:pointer}
 /* 차트·범례 */
 canvas{width:100%;height:300px;display:block}canvas.hm{margin-bottom:8px;cursor:pointer}
-.lg{display:flex;flex-wrap:wrap;gap:0 14px;font-size:var(--f4);color:var(--mut)}.lg>span{padding:8px 0;line-height:20px}.lg b{color:var(--fg)}.lgi,.lgk{cursor:pointer;user-select:none}.lg i{display:inline-block;width:12px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.lg{display:flex;flex-wrap:wrap;gap:0 14px;font-size:var(--f4);color:var(--mut)}.lg>span{padding:8px 0;line-height:20px}.lg b{color:var(--fg)}.lgi,.lgk{cursor:pointer;user-select:none}#pbar{display:flex;align-items:center;gap:6px;width:100%;min-height:36px;margin:0;padding:0;border:0;background:none;color:var(--mut);font-size:var(--f4);text-align:left}#pbar[hidden]{display:none}#pbar i{flex:0 0 84px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--p0),var(--p1),var(--p2))}#pbar[aria-pressed=true]:not([hidden])+#lg .lgi[data-i="0"] i{background:linear-gradient(90deg,var(--p0),var(--p1),var(--p2))!important}#pbar[aria-pressed=false]{opacity:.45;text-decoration:line-through}.lg i{display:inline-block;width:12px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
 .pick{min-height:18px;margin:4px 0}#swhov.sel{position:sticky;bottom:8px;z-index:3;display:flex;align-items:center;gap:8px;background:var(--acs);border:1px solid var(--ctl);border-radius:var(--r2);padding:8px 12px;margin:8px 0;color:var(--fg)}#swhov.sel span{flex:1}#swhov button{flex:none}
 .undo{position:fixed;left:12px;right:12px;bottom:72px;z-index:9;max-width:480px;margin:0 auto;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--ctl);border-radius:var(--r2);padding:8px 12px;box-shadow:0 4px 16px rgba(0,0,0,.3)}.undo span{flex:1}
 #tabTop{scroll-margin-top:-60px}
@@ -117,7 +117,7 @@ canvas{width:100%;height:300px;display:block}canvas.hm{margin-bottom:8px;cursor:
 <div id="resSec" style="display:none">
 <div class="card hero"><div id="state"></div><div class="kpis" id="kpi"></div><div class="mut" id="kpi2"></div><div class="mut" id="synNote" style="display:none"></div><div class="mut" id="chkbadge" style="display:none"></div></div>
 <div class="warn" id="unpaidWarn" style="display:none"></div>
-<div class="card"><canvas id="cv" role="img" aria-label="수익률 차트(시작=100)"></canvas><div class="zr"><div class="mut pick" id="cvInfo" aria-live="polite">차트를 누르면 그 날짜의 값이 나옵니다</div><label class="ck"><input type="checkbox" id="log" checked> 로그</label><div id="zb1"></div></div><div class="lg" id="lg"></div></div>
+<div class="card"><canvas id="cv" role="img" aria-label="수익률 차트(시작=100)"></canvas><div class="zr"><div class="mut pick" id="cvInfo" aria-live="polite">차트를 누르면 그 날짜의 값이 나옵니다</div><label class="ck"><input type="checkbox" id="log" checked> 로그</label><div id="zb1"></div></div><button type="button" id="pbar" hidden aria-pressed="true" title="눌러서 확률 색 켜기/끄기">추가 매수 이익 확률 <span>30%</span><i></i><span>90%</span> · 회색 쉬는 때</button><div class="lg" id="lg"></div></div>
 <div class="card" id="sigBox"></div>
 <div class="card dl"><details><summary>연도별 수익 · 세금</summary><div class="tbl"><table id="yp"></table></div><div class="mut" id="ypnote"></div></details>
 <details><summary>단순보유와 비교</summary><div class="tbl"><table id="sum"></table></div><div class="mut" id="sumnote" style="margin-top:8px"></div></details>
@@ -342,7 +342,8 @@ function nowTxt(ctx){const a=(ctx.now&&ctx.now.ind)||[],b=ctx.now&&ctx.now.bk;re
 // 지금 추가로 사면: 과거 같은 상태(가장 짧은 이평선 위/아래)에서 추가로 산 돈이 매도 때 이익이었던 비율. 사례가 10번보다 적으면 비율을 보이지 않는다
 function midTxt(m,p){if(!m)return'';if(m.now==null)return'<span class="vt">추가 매수: 지금은 쉬는 때 <small>매수 신호가 나온 뒤에 사세요</small></span>';if(p&&p.t<=.01)return'<span class="vt">추가 매수: 매도 예정이라 사지 않는 때</span>';
 const nm=k=>`${m.n}일선 ${k?'위':'아래'}`,q=m.s[m.now],o=m.s[1-m.now],pc=x=>Math.round(x.win/x.n*100)+'%',sg=v=>(v>0?'+':'')+Math.round(v*100)+'%';
-return`<span class="vt">지금 추가 매수 <b>${q.n<10?'사례 부족':'이익 확률 '+pc(q)}</b> · ${nm(m.now)}<small>${q.n?`${m.from.slice(0,4)}년부터 같은 때 ${q.n}번 중 ${q.win}번이 매도 때 이익 · 평균 ${sg(q.avg)} · 최악 ${sg(q.worst)} · 도중 최저 ${sg(q.dip)}`:'과거에 같은 때가 없었습니다'}${o.n<10?'':` · ${nm(1-m.now)}일 때는 ${pc(o)}`}</small></span>`}
+const pn=m.p.at(-1);
+return`<span class="vt">지금 추가 매수 <b>${q.n<10?'사례 부족':'이익 확률 '+(pn>=0?Math.round(pn*100)+'%':pc(q))}</b> · ${m.n}일선보다 ${(Math.abs(m.dist)*100).toFixed(1)}% ${m.now?'위':'아래'}<small>${q.n?`${m.from.slice(0,4)}년부터 ${nm(m.now)}에서 ${q.n}번 중 ${q.win}번(${pc(q)})이 매도 때 이익 · 평균 ${sg(q.avg)} · 최악 ${sg(q.worst)} · 도중 최저 ${sg(q.dip)}`:'과거에 같은 때가 없었습니다'}${o.n<10?'':` · ${nm(1-m.now)}일 때는 ${pc(o)}`}</small></span>`}
 // 투표 찬성률과 20거래일 안에 신호가 바뀔 확률(과거 같은 상태의 비율). 비상 정지 중에는 확률이 맞지 않아 숨긴다
 function voteTxt(v,off){if(!v||!(v.v>=0))return'';const pc=x=>Math.round(x*100)+'%';return`<span class="vt">투표 찬성률 <b>${pc(v.v)}</b>${off||!(v.p>=0)?'':` · 20거래일 안 ${v.hold?'매도':'매수'} 신호 확률 <b>약 ${pc(v.p)}</b>`}<small>찬성 50% 이상이면 매수, 미만이면 매도. 오를 확률이 아닙니다${off||!(v.p>=0)?'':` · 160일선보다 ${pc(Math.abs(v.dist))==='0%'?'거의 같음':(Math.abs(v.dist)*100).toFixed(1)+'% '+(v.dist>0?'위':'아래')}`}</small></span>`}
 function stateTxt(ctx,dates,w,trd,alt){const n=dates.length,c=Math.round((w[n-1]||0)*100),rest=alt||'현금',b=ctx.now&&ctx.now.bk,hold=c>=99?`${trd} 100% 보유`:c<=0?`${rest} 100% 보유`:`${trd} ${c}% · ${rest} ${100-c}%`,p=(ctx.sigs||[]).filter(x=>x.st==='p').at(-1);let todo='할 일 없음',cls='';
@@ -413,13 +414,13 @@ if(silent){const st=stats(sim.eqP,dates),ath0=e=>e.map((v,i)=>i==e.length-1?v-Ma
 return{st,pnl:sim.pnl,paid:sim.paid,trades:sim.trades,from:dates[0],to:dates.at(-1),n:dates.length,dates,e:sim.eqP,bhTrd:ath0(buyHold(P(trd))),bhSig:sig!=trd?ath0(buyHold(P(sig))):null,bhAlt:bhA?ath0(bhA):null,sigN:sig,trdN:trd}}
 {const t=synTxt([trd,...cmp],dates[0]),el=$('synNote');el.style.display=t?'':'none';el.textContent=t?'⚠ '+t+'입니다. 참고용으로 보세요.':''}
 const midR=cf.ar.filter(r=>r.ty==='ma').sort((a,b)=>a.n-b.n)[0],midM=midR&&ma(fpx,midR.n);
-const ctx={mid:midR?{n:midR.n,from:dates[0],...midBuy(P(trd),oo.ox,w,pos.map(i=>fpx[i]>midM[i]?1:0),sim.list,feeRate)}:null,syn:SYNR[trd]&&SYNR[trd].to>=dates[0]?dates.findIndex(d=>d>=SYNR[trd].real):-1,trades:sim.list,w,sigs:sim.sigs||null,now:nowInfo(fpx,evs,cf,full),lines:cf.ar.filter(r=>r.ty==='ma').map(r=>{const mv=ma(fpx,r.n);return{name:`이평${r.k} ${r.n}일선(${sig})`,c:ruleCol(r.k),e:pos.map(i=>mv[i]/fpx[pos[0]]*100)}})};
+const ctx={mid:midR?{n:midR.n,from:dates[0],...midBuy(P(trd),oo.ox,w,pos.map(i=>fpx[i]/midM[i]-1),sim.list,feeRate),dist:fpx[pos.at(-1)]/midM[pos.at(-1)]-1}:null,syn:SYNR[trd]&&SYNR[trd].to>=dates[0]?dates.findIndex(d=>d>=SYNR[trd].real):-1,trades:sim.list,w,sigs:sim.sigs||null,now:nowInfo(fpx,evs,cf,full),lines:cf.ar.filter(r=>r.ty==='ma').map(r=>{const mv=ma(fpx,r.n);return{name:`이평${r.k} ${r.n}일선(${sig})`,c:ruleCol(r.k),e:pos.map(i=>mv[i]/fpx[pos[0]]*100)}})};
 // 보유 비교는 그 시점에 팔았다고 가정한 세후 가치(수익의 세율만큼 차감, 손실은 그대로)
 const ath=e=>e.map((v,i)=>i==e.length-1?v-Math.max(0,v-100)*taxRate:v),sfx=taxRate>0?' (세후)':'';
 const out=[{name:`전략(${sig} 신호→${trd}${alt?' · 방어 '+alt:''})${sfx}`,e:sim.eqP},...(cashSim?[{name:`전략(${sig} 신호→${trd} · 현금)${sfx}`,e:cashSim.eqP}]:[]),{name:`${trd} 단순보유${sfx}`,e:ath(buyHold(P(trd)))},...(alt?[{name:`${altSyms.length>1?'방어 바구니('+alt+')':alt} 단순보유${sfx}`,e:ath(altSyms.length>1?(()=>{const bs=altSyms.map(a=>buyHold(PB(a)));return bs[0].map((_,i)=>bs.reduce((q,b)=>q+b[i],0)/bs.length)})():buyHold(PB(altSyms[0])))}]:[]),...[...new Set([sig,...cmp])].filter(x=>x!=trd&&!altSyms.includes(x)).map(x=>({name:`${x} 단순보유${sfx}`,e:ath(buyHold(P(x)))}))];
 $('resSec').style.display='';out.forEach((o,i)=>{o.st=stats(o.e,dates);o.c=i;o.hidden=!!HID[o.name]});
 {const a=out[0].st,h=out.find(o=>o.name.startsWith(trd+' 단순보유')),k=(t,v,sub,c)=>`<div class="kpi"><span>${t}</span><b class="${c||''}">${v}</b><small>${sub||''}</small></div>`;
-$('kpi').innerHTML=k('누적 수익',fmtPct(a.tot),h?`${trd} 단순보유 ${fmtPct(h.st.tot)}`:'',cl(a.tot))+k('최대 낙폭 (MDD)',fmtPct(a.mdd),h?`${trd} 단순보유 ${fmtPct(h.st.mdd)}`:'','neg');$('kpi2').textContent=`${dates[0]} ~ ${dates.at(-1)} · 매매 ${sim.trades}회 · 샤프 ${fmtNum(a.sh,2)} · 칼마 ${fmtNum(a.ca||0,2)}${taxRate>0?' · 세후':''}`;$('state').innerHTML=stateTxt(ctx,dates,w,trd,alt)}try{renderSigs(ctx,dates,w)}catch(x){}pickClear('cv');draw(out,dates,ctx);
+$('kpi').innerHTML=k('누적 수익',fmtPct(a.tot),h?`${trd} 단순보유 ${fmtPct(h.st.tot)}`:'',cl(a.tot))+k('최대 낙폭 (MDD)',fmtPct(a.mdd),h?`${trd} 단순보유 ${fmtPct(h.st.mdd)}`:'','neg');$('kpi2').textContent=`${dates[0]} ~ ${dates.at(-1)} · 매매 ${sim.trades}회 · 샤프 ${fmtNum(a.sh,2)} · 칼마 ${fmtNum(a.ca||0,2)}${taxRate>0?' · 세후':''}`;$('state').innerHTML=stateTxt(ctx,dates,w,trd,alt)}try{renderSigs(ctx,dates,w)}catch(x){}pickClear('cv');draw(out,dates,ctx);pbarSync(ctx,()=>draw(out,dates,ctx));
 buildLegend('lg',out,()=>'<span><i style="background:var(--up);opacity:.35"></i>분홍 배경=보유</span><span><i style="background:var(--mut);opacity:.35"></i>회색 배경='+(alt?alt:'현금')+'</span>'+maLegend(ctx).join('')+sigLegend(ctx.trades).join('')+'<span class="mut">(회색 점=세금 납부용 매도)</span>',()=>draw(out,dates,ctx));
 const overdue=overdueTax(sim,dates),inv=w.slice(1).reduce((a,b)=>a+b,0)/(dates.length-1);
 {const yp=yearlyPnl(dates,sim),tt=k=>yp.reduce((a,x)=>a+x[k],0);
@@ -455,8 +456,8 @@ c.addEventListener('dblclick',()=>c._reset())}
 const PICK={},PINFO={cv:'cvInfo',altcv:'altInfo'},PHINT='차트를 누르면 그 날짜의 값이 나옵니다';
 const pickClear=id=>{delete PICK[id];$(PINFO[id]).textContent=PHINT};
 function pickAt(id,x,w){const v=VIEW[id];if(!v)return;const i=Math.round(v.a+(x-50)/Math.max(1,w-58)*(v.b-v.a));PICK[id]=Math.min(v.n-1,Math.max(0,i))}
-function pickDraw(id,g,X,T,H,B,C,dates,ser){const i=PICK[id];if(i==null)return;if(!(i<dates.length)){pickClear(id);return}const x=X(i);g.save();g.strokeStyle=C('--fg');g.lineWidth=1;g.setLineDash([3,3]);g.beginPath();g.moveTo(x,T);g.lineTo(x,H-B);g.stroke();g.restore();
-$(PINFO[id]).innerHTML=`<b>${dates[i]}</b> · `+ser.map(o=>`${o.name} <b>${fmtNum(o.e[i])}</b>`).join(' · ')}
+function pickDraw(id,g,X,T,H,B,C,dates,ser,more){const i=PICK[id];if(i==null)return;if(!(i<dates.length)){pickClear(id);return}const x=X(i);g.save();g.strokeStyle=C('--fg');g.lineWidth=1;g.setLineDash([3,3]);g.beginPath();g.moveTo(x,T);g.lineTo(x,H-B);g.stroke();g.restore();
+$(PINFO[id]).innerHTML=`<b>${dates[i]}</b> · `+(more&&more(i)?more(i)+' · ':'')+ser.map(o=>`${o.name} <b>${fmtNum(o.e[i])}</b>`).join(' · ')}
 const axNum=v=>Math.abs(v)>=1e4?fmtNum(v/1e4,Math.abs(v)>=1e7?0:1)+'만':fmtNum(v,0);
 const cvLabel=(id,t,out,dates)=>{const e=out[0].e;$(id).setAttribute('aria-label',`${t} ${dates[0]}~${dates.at(-1)}, ${out[0].name} 누적 ${fmtPct(e.at(-1)/e[0]-1)}`)};
 function zbar(id){return`<div class="zb"><button type="button" aria-label="차트 확대" onclick="$('${id}')._zoom(.5,.6)">＋</button><button type="button" aria-label="차트 축소" onclick="$('${id}')._zoom(.5,1.6)">－</button><button type="button" onclick="$('${id}')._reset()">전체</button></div>`}
@@ -468,6 +469,13 @@ function sigLegend(trades){const seen=new Map();(trades||[]).forEach(t=>{if(sigI
 function maLegend(ctx){return((ctx&&ctx.lines)||[]).map(o=>`<span class="lgk" data-k="ma:${o.name}" style="${HID['ma:'+o.name]?NOL:''}" title="눌러서 이평선 켜기/끄기"><i style="${swBg(o.c,1)}"></i>${o.name}</span>`)}
 // 0 이하 값(미납 세금 등)은 로그로 그릴 수 없으므로 그런 선이 보이면 선형 축을 쓰고 안내한다
 const logOk=ser=>!ser.some(o=>o.e.some(v=>v<=0)),noLogMsg=(g,L,T)=>{if($('log').checked)g.fillText('0 이하 값이 있어 선형 축으로 표시',L+6,T+12)};
+// 전략 선의 색: 추가 매수 이익 확률 30% 이하 → 60% → 90% 이상. 24단계로 나눠 같은 색끼리 이어 그린다
+const PSTEP=24,hexRgb=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16)),pStep=p=>Math.round(Math.min(1,Math.max(0,(p-.3)/.6))*PSTEP),pColor=(k,C)=>{const t=k/PSTEP*2,a=hexRgb(C(t<1?'--p0':'--p1')),b=hexRgb(C(t<1?'--p1':'--p2')),u=t<1?t:t-1;return`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*u)).join()})`};
+const probOn=ctx=>!!(ctx&&ctx.mid&&!HID.prob&&ctx.mid.p.some(v=>v>=0));
+// 선분(i-1→i)마다 색 단계를 정한다: 쉬는 때 -1, 확률이 없으면 -2(원래 색)
+const probSteps=ctx=>ctx.mid.p.map((p,i)=>p>=0?pStep(p):ctx.w[i]>.01?-2:-1);
+function probLine(g,ctx,e,X,Y,C,own){const st=probSteps(ctx),n=e.length;let i=1;while(i<n){const k=st[i];let j=i;while(j+1<n&&st[j+1]===k)j++;g.strokeStyle=k>=0?pColor(k,C):k===-1?C('--mut'):own;g.beginPath();g.moveTo(X(i-1),Y(e[i-1]));for(let q=i;q<=j;q++)g.lineTo(X(q),Y(e[q]));g.stroke();i=j+1}}
+function pbarSync(ctx,redraw){const b=$('pbar');b.hidden=!(ctx&&ctx.mid&&ctx.mid.p.some(v=>v>=0));b.setAttribute('aria-pressed',String(!HID.prob));b.onclick=()=>{if(HID.prob)delete HID.prob;else HID.prob=1;saveHid();pbarSync(ctx,redraw);redraw()}}
 function draw(out,dates,ctx){const mls=((ctx&&ctx.lines)||[]).filter(o=>!HID['ma:'+o.name]),c=$('cv'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;c.width=W*dpr;c.height=H*dpr;const g=c.getContext('2d');g.scale(dpr,dpr);
 const vis=out.filter(o=>!o.hidden),pos=logOk(vis.length?vis:out),lg=$('log').checked&&pos,f=v=>lg?Math.log(v):v,L=50,B=22,T=8,R=8,n=dates.length,V=vw('cv',n),i0=Math.max(0,Math.floor(V.a)),i1=Math.min(n-1,Math.ceil(V.b)),all2=[...(vis.length?vis:out).flatMap(o=>o.e.slice(i0,i1+1)),...mls.flatMap(o=>o.e.slice(i0,i1+1))].filter(Number.isFinite).map(f),[lo,hi]=extent(all2);
 const X=i=>L+(i-V.a)/((V.b-V.a)||1)*(W-L-R),Y=v=>T+(1-(f(v)-lo)/(hi-lo||1))*(H-T-B),C=inks();g.font='11px system-ui';g.fillStyle=C('--fg');g.strokeStyle=C('--bd');
@@ -475,7 +483,7 @@ const X=i=>L+(i-V.a)/((V.b-V.a)||1)*(W-L-R),Y=v=>T+(1-(f(v)-lo)/(hi-lo||1))*(H-T
 g.save();g.beginPath();g.rect(L,T,W-L-R,H-T-B);g.clip();if(ctx&&!out[0].hidden){let i=0;while(i<n){const h=ctx.w[i]>0.1;let j=i;while(j+1<n&&(ctx.w[j+1]>0.1)==h)j++;g.globalAlpha=.1;g.fillStyle=C(h?'--up':'--mut');g.fillRect(X(i),T,X(Math.min(j+1,n-1))-X(i),H-T-B);i=j+1}}g.restore();g.fillStyle=C('--fg');
 for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,y=T+(1-k/4)*(H-T-B);g.beginPath();g.moveTo(L,y);g.lineTo(W-R,y);g.stroke();g.fillText(axNum(lg?Math.exp(v):v),4,y+4)}
 axisLabels(g,dates,X,V,L,W,R,H);if(!pos)noLogMsg(g,L,T);
-g.save();g.beginPath();g.rect(L,T,W-L-R,H-T-B);g.clip();[...out.slice(1),out[0]].forEach(o=>{if(o.hidden)return;const me=o===out[0];g.globalAlpha=me?1:.6;g.strokeStyle=C(o.c);g.lineWidth=me?2.4:1.2;g.beginPath();o.e.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.stroke()});g.globalAlpha=1;
+g.save();g.beginPath();g.rect(L,T,W-L-R,H-T-B);g.clip();[...out.slice(1),out[0]].forEach(o=>{if(o.hidden)return;const me=o===out[0];g.globalAlpha=me?1:probOn(ctx)?.35:.6;g.strokeStyle=C(o.c);g.lineWidth=me?2.4:1.2;if(me&&probOn(ctx)){g.lineWidth=3;g.lineJoin='round';probLine(g,ctx,o.e,X,Y,C,C(o.c));return}g.beginPath();o.e.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.stroke()});g.globalAlpha=1;
 // 이평선(신호 종목 가격 기준, 시작=100): 점선
 if(ctx&&ctx.syn>0){const x=X(ctx.syn);if(x>L&&x<W-R){g.setLineDash([2,3]);g.beginPath();g.moveTo(x,T);g.lineTo(x,H-B);g.stroke();g.textAlign='right';g.fillText('추정 ◀',x-3,T+24);g.textAlign='left';g.fillText('▶ 실제',x+3,T+24)}}
 g.setLineDash([5,3]);mls.forEach(o=>{g.strokeStyle=C(o.c);g.lineWidth=1.3;g.beginPath();let st0=false;o.e.forEach((v,i)=>{if(!(v>0))return;st0?g.lineTo(X(i),Y(v)):(g.moveTo(X(i),Y(v)),st0=true)});g.stroke()});g.setLineDash([]);
@@ -485,7 +493,7 @@ g.moveTo(px,py-d*3);g.lineTo(px-z,py-d*(3-z*1.5));g.lineTo(px+z,py-d*(3-z*1.5));
 g.closePath();g.fill();g.stroke()};
 ctx.trades.forEach(t=>{if(!sigIgnore(t)&&e0[t.i]!=null&&!HID['mk:'+sigKey(t)])mk(t.i,sigKey(t),t.side=='B')});
 // 5/1 세금 납부용 매도는 신호 매도가 아니므로 작은 회색 점으로만 표시
-ctx.trades.forEach(t=>{if(t.side=='S'&&/세금/.test(t.rule||'')&&t.asset!='Y'&&e0[t.i]!=null){g.fillStyle=C('--mut');g.beginPath();g.arc(X(t.i),Y(e0[t.i]),3,0,6.3);g.fill()}})}g.restore();cvLabel('cv','수익률 차트',out,dates);pickDraw('cv',g,X,T,H,B,C,dates,[...vis,...mls])}
+ctx.trades.forEach(t=>{if(t.side=='S'&&/세금/.test(t.rule||'')&&t.asset!='Y'&&e0[t.i]!=null){g.fillStyle=C('--mut');g.beginPath();g.arc(X(t.i),Y(e0[t.i]),3,0,6.3);g.fill()}})}g.restore();cvLabel('cv','수익률 차트',out,dates);pickDraw('cv',g,X,T,H,B,C,dates,[...vis,...mls],probOn(ctx)?i=>ctx.mid.p[i]>=0?`추가 매수 이익 확률 <b>${Math.round(ctx.mid.p[i]*100)}%</b>`:ctx.w[i]>.01?'':'쉬는 때':null)}
 
 const bkT=b=>`ATR${b.n} ${pctTxt(b.th)}`;
 const rsx=r=>[...(r.rules||[]).map(x=>`${rnm(x)} ↑${pctTxt(x.up)}${x.fu==='o'?'(시가)':'(종가)'} ↓${pctTxt(x.dn)}${x.fd==='o'?'(시가)':'(종가)'}`),...(r.bk?['비상 정지 '+bkT(r.bk)]:[])].join(' · '),rcell=r=>(r.rules||[]).map(x=>`<td>${x.ty==='vote'?'투표':(x.ty==='roc'?'ROC':x.ty==='hv'?'HV':'')+x.n}<br><span class="mut">↑${pctTxt(x.up)}${x.fu==='o'?'(시가)':'(종가)'} ↓${pctTxt(x.dn)}${x.fd==='o'?'(시가)':'(종가)'}</span></td>`).join('')+(r.bk?`<td>ATR${r.bk.n}<br><span class="mut">기준 ${pctTxt(r.bk.th)}</span></td>`:''),rhead=()=>((swMeta&&swMeta.rk)||[1,2]).map(k=>`<th>규칙${k}</th>`).join('')+(swMeta&&swMeta.bk?'<th>비상 정지</th>':'');
