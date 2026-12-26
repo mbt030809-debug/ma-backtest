@@ -117,7 +117,7 @@ canvas{width:100%;height:300px;display:block}canvas.hm{margin-bottom:8px;cursor:
 <div id="resSec" style="display:none">
 <div class="card hero"><div id="state"></div><div class="kpis" id="kpi"></div><div class="mut" id="kpi2"></div><div class="mut" id="synNote" style="display:none"></div><div class="mut" id="chkbadge" style="display:none"></div></div>
 <div class="warn" id="unpaidWarn" style="display:none"></div>
-<div class="card"><canvas id="cv" role="img" aria-label="수익률 차트(시작=100)"></canvas><button type="button" id="pbar" hidden aria-pressed="true" title="눌러서 확률 차트 켜기/끄기"></button><canvas id="pcv" role="img" aria-label="추가 매수 이익 확률 차트" style="height:140px;display:none"></canvas><div class="zr"><div class="mut pick" id="cvInfo" aria-live="polite">차트를 누르면 그 날짜의 값이 나옵니다</div><label class="ck"><input type="checkbox" id="log" checked> 로그</label><div id="zb1"></div></div><div class="lg" id="lg"></div></div>
+<div class="card"><canvas id="cv" role="img" aria-label="수익률 차트(시작=100)"></canvas><button type="button" id="pbar" hidden aria-pressed="true" title="눌러서 확률 차트 켜기/끄기"></button><canvas id="pcv" role="img" aria-label="3개월 뒤 이익 확률 차트" style="height:140px;display:none"></canvas><div class="zr"><div class="mut pick" id="cvInfo" aria-live="polite">차트를 누르면 그 날짜의 값이 나옵니다</div><label class="ck"><input type="checkbox" id="log" checked> 로그</label><div id="zb1"></div></div><div class="lg" id="lg"></div></div>
 <div class="card" id="sigBox"></div>
 <div class="card dl"><details><summary>연도별 수익 · 세금</summary><div class="tbl"><table id="yp"></table></div><div class="mut" id="ypnote"></div></details>
 <details><summary>단순보유와 비교</summary><div class="tbl"><table id="sum"></table></div><div class="mut" id="sumnote" style="margin-top:8px"></div></details>
@@ -227,7 +227,7 @@ async function buildEvs(full,fpx,pos,cf=cfgSnap()){const evs=[];
 [...cf.ar].sort((a,b)=>a.n-b.n||a.k-b.k).forEach(r=>{const c=ruleFlags(fpx,r),nm=rnm(r);
 if(r.up!=null)evs.push({f:pos.map(i=>c.up[i]),t:r.up,d:r.du,fill:r.fu,label:`${nm}↑ → ${pctTxt(r.up)}${r.fu==='o'?' (시가)':' (종가)'}`,rk:r.k,dir:'up'});
 if(r.dn!=null)evs.push({f:pos.map(i=>c.dn[i]),t:r.dn,d:r.dd,fill:r.fd,label:`${nm}↓ → ${pctTxt(r.dn)}${r.fd==='o'?' (시가)':' (종가)'}`,rk:r.k,dir:'dn'})});
-let out=evs;if(cf.b){cf.tr=cf.trm?full.map(d=>cf.trm.get(d)):null;const bf=brakeFlags(fpx,cf.b,cf.tr);cf.off=pos.map(i=>bf[i]);out=brakeEvents(out,cf.off,cf.w0,cf.b.d&&1)}return out}
+let out=evs;if(cf.b){cf.tr=cf.trm?full.map(d=>cf.trm.get(d)):null;const bf=brakeFlags(fpx,cf.b,cf.tr);out=brakeEvents(out,pos.map(i=>bf[i]),cf.w0,cf.b.d&&1)}return out}
 // 시가 체결을 쓰는 이벤트가 있으면 수정 시가 배열(날짜 정렬)을 만든다. 시가가 없는 날(null)은 NaN(엔진이 그 주문 전체를 종가로 체결). 시가 열 자체가 없는 옛 자료(2열)면 안내
 const NOOPEN=x=>`${x?x+' ':''}시가 데이터가 없습니다. 알림·설정 탭의 "저장된 시세 지우기" 후 다시 실행하세요`;
 function openCol(rows,dates,name){const m=new Map();(rows||[]).forEach(r=>{if(r[2]>0)m.set(r[0],r[2])});if(!(rows||[]).some(r=>r.length>2))throw Error(NOOPEN(name));return dates.map(d=>m.has(d)?m.get(d):NaN)}
@@ -340,15 +340,15 @@ const addBD=(d,k)=>{const t=new Date(d+'T00:00:00Z');while(k>0){t.setUTCDate(t.g
 // 마지막 종가 기준 비상 정지 상태와 지표 값
 function nowTxt(ctx){const a=(ctx.now&&ctx.now.ind)||[],b=ctx.now&&ctx.now.bk;return(b?`<div class="sg"><b>${b.off?'⛔ 비상 정지 중 (주식 0%)':b.c>0?`⚠ 비상 정지 대기 ${b.c}/${b.d}일째`:'비상 정지: 정상'}</b> <span class="mut">ATR${b.n} ${fmtPct(b.v)} · 기준 ${fmtPct(b.th)}</span></div>`:'')+(a.length?`<div class="sg mut">${a.join(' · ')}</div>`:'')}
 // 맨 위 한 줄: 마지막 종가 기준으로 무엇을 갖고 있고 다음에 할 일이 무엇인지
-// 지금 추가로 사서 다음 매도 신호까지 들고 가면 이익일 확률. 보유 중이든 쉬는 때든 항상 보인다. 비상 정지 중에는 사지 말라고 알린다
-function midTxt(m,p){const v=m?m.p.at(-1):NaN;if(!(v>=0))return m?'<span class="vt">지금 추가 매수 <b>사례 부족</b></span>':'';
-const st=m.stop?'비상 정지 중':m.held?'보유 중':'쉬는 때',nm=k=>`${m.n}일선 ${k?'위':'아래'}`,S=m.held?m.s:m.c,q=S[m.now],o=S[1-m.now],pc=x=>Math.round(x.win/x.n*100)+'%',sg=v=>(v>0?'+':'')+Math.round(v*100)+'%';
-return`<span class="vt">지금 추가 매수 <b>이익 확률 ${pChip(v)}${Math.round(v*100)}%</b> · ${st}${p&&p.t<=.01?'(매도 예정)':''} · ${m.n}일선보다 ${(Math.abs(m.dist)*100).toFixed(1)}% ${m.now?'위':'아래'}<small>${m.stop?'⛔ 폭락 때라 사지 마세요. 과거 사례가 거의 없어 이 확률은 믿을 수 없습니다':q.n?`${m.from.slice(0,4)}년부터 ${st} ${nm(m.now)}에서 ${q.n}번 중 ${q.win}번(${pc(q)})이 다음 매도 때 이익 · 평균 ${sg(q.avg)} · 최악 ${sg(q.worst)} · 도중 최저 ${sg(q.dip)}`:'과거에 같은 때가 없어 전체 사례로 계산했습니다'}${m.stop||o.n<10?'':` · ${nm(1-m.now)}일 때는 ${pc(o)}`}</small></span>`}
+// 지금 돈을 넣고 규칙대로 3개월 따라가면 이익일 확률. 보유 중이든 쉬는 때든 항상 보인다
+function midTxt(m,o){const v=m?m.p.at(-1):NaN;if(!(v>=0))return m?'<span class="vt">지금 돈을 넣으면 <b>사례 부족</b></span>':'';
+const x=o||{},c=x.stop?'⛔ 비상 정지 중이라 지금은 사지 않습니다. 매수 신호가 나오면 사세요':x.out?'매도 예정이라 지금은 사지 않습니다. 다음 매수 신호에 사세요':x.held?'':'쉬는 때라 현금으로 두었다가 매수 신호에 사세요';
+return`<span class="vt">지금 돈을 넣으면 <b>3개월 뒤 이익 확률 ${pChip(v)}${Math.round(v*100)}%</b> · 평소 ${Math.round(m.base*100)}%<small>${c?c+' · ':''}${m.from.slice(0,4)}년부터 규칙대로 따라간 결과 · ${Number.isFinite(m.dist)?`${m.n}일선보다 ${(Math.abs(m.dist)*100).toFixed(1)}% ${m.dist>0?'위':'아래'}`:'이평선 자료 없음'}</small></span>`}
 // 투표 찬성률과 20거래일 안에 신호가 바뀔 확률(과거 같은 상태의 비율). 비상 정지 중에는 확률이 맞지 않아 숨긴다
 function voteTxt(v,off){if(!v||!(v.v>=0))return'';const pc=x=>Math.round(x*100)+'%';return`<span class="vt">투표 찬성률 <b>${pc(v.v)}</b>${off||!(v.p>=0)?'':` · 20거래일 안 ${v.hold?'매도':'매수'} 신호 확률 <b>약 ${pc(v.p)}</b>`}<small>찬성 50% 이상이면 매수, 미만이면 매도. 오를 확률이 아닙니다${off||!(v.p>=0)?'':` · 160일선보다 ${pc(Math.abs(v.dist))==='0%'?'거의 같음':(Math.abs(v.dist)*100).toFixed(1)+'% '+(v.dist>0?'위':'아래')}`}</small></span>`}
 function stateTxt(ctx,dates,w,trd,alt){const n=dates.length,c=Math.round((w[n-1]||0)*100),rest=alt||'현금',b=ctx.now&&ctx.now.bk,hold=c>=99?`${trd} 100% 보유`:c<=0?`${rest} 100% 보유`:`${trd} ${c}% · ${rest} ${100-c}%`,p=(ctx.sigs||[]).filter(x=>x.st==='p').at(-1);let todo='할 일 없음',cls='';
 if(p){const t=Math.round(p.t*100),act=t>c?'매수':t<c?'매도':'';if(act){todo=`${kst(p.day<n?dates[p.day]:addBD(dates[n-1],p.day-(n-1)),p.fill=='o'?'o':'c')} ${p.fill=='o'?'시가':'종가'} ${act} → ${trd} ${t}%`;cls=act==='매수'?' by':' sl'}}
-return`<span class="mut">${+dates[n-1].slice(0,4)!==new Date().getFullYear()?dates[n-1].slice(0,4)+'/':''}${+dates[n-1].slice(5,7)}/${+dates[n-1].slice(8,10)} 종가 기준</span><b>${hold}</b><span class="todo${cls}">${b&&b.off?'⛔ 비상 정지 중 · ':''}${todo}</span>${voteTxt(ctx.now&&ctx.now.vote,b&&b.off)}${midTxt(ctx.mid,p)}`}
+return`<span class="mut">${+dates[n-1].slice(0,4)!==new Date().getFullYear()?dates[n-1].slice(0,4)+'/':''}${+dates[n-1].slice(5,7)}/${+dates[n-1].slice(8,10)} 종가 기준</span><b>${hold}</b><span class="todo${cls}">${b&&b.off?'⛔ 비상 정지 중 · ':''}${todo}</span>${voteTxt(ctx.now&&ctx.now.vote,b&&b.off)}${midTxt(ctx.mid,{stop:b&&b.off,out:c>0&&p&&p.t<=.01,held:c>0||p&&p.t>.01})}`}
 function renderSigs(ctx,dates,w){const box=$('sigBox');if(!box)return;const sg=ctx&&ctx.sigs;if(!sg){box.innerHTML='';return}
 const n=dates.length,lo=n-1-3,dAt=i=>i<n?dates[i]:addBD(dates[n-1],i-(n-1)),list=sg.filter(x=>x.si>=lo||x.day>=lo);
 const nm=l=>{const m=/^(이평\d+ \d+일|규칙\d+ [^↑↓]+)[↑↓]/.exec(l);return m?m[1]+(m[1][0]=='이'?'선':''):'비상 정지'};
@@ -411,13 +411,13 @@ const skipped=cmp.filter(x=>x!=sig&&x!=trd&&dates.some(d=>!data[x].has(d))),skip
 const fidx=new Map(full.map((d,i)=>[d,i])),P=x=>dates.map(d=>data[x].get(d)),fpx=full.map(d=>data[sig].get(d)),pos=dates.map(d=>fidx.get(d));
 let cashSim=null;const evs=await buildEvs(full,fpx,pos,cf);if(stale())return null;const oo={delay,init,cashRate,tax:taxRate,fee:feeRate,ox:openArr(evs,rowsBy[trd],dates,trd),oy:alt&&evs.some(x=>x.fill==='o')?openAltArr(rowsBy,altSyms,dates):null,sigs:!silent};
 const sim=simulateTargets(dates,P(trd),alt?altP:null,evs,oo),w=sim.w;if(alt&&!silent)cashSim=simulateTargets(dates,P(trd),null,evs,oo);
-const midR=cf.ar.filter(r=>r.ty==='ma').sort((a,b)=>a.n-b.n)[0]||{n:160},midM=ma(fpx,midR.n),midOwn=()=>({n:midR.n,from:dates[0],...midBuy(P(trd),oo.ox,w,pos.map(i=>fpx[i]/midM[i]-1),sim.list,feeRate,cf.off),dist:fpx[pos.at(-1)]/midM[pos.at(-1)]-1});
+const midR=cf.ar.filter(r=>r.ty==='ma').sort((a,b)=>b.n-a.n)[0]||{n:455},midM=ma(fpx,midR.n),midOwn=()=>{const d=pos.map(i=>fpx[i]/midM[i]-1),q=addProb(sim.eq,d);return{p:q.p,base:q.base,n:midR.n,from:dates[0],dist:d.at(-1)}};
 if(opts&&opts.mid)return{mid:midOwn(),dates,sigN:sig,trdN:trd};
 if(silent){const st=stats(sim.eqP,dates),ath0=e=>e.map((v,i)=>i==e.length-1?v-Math.max(0,v-100)*taxRate:v),bhA=altSyms.length>1?(()=>{const bs=altSyms.map(a=>buyHold(PB(a)));return bs[0].map((_,i)=>bs.reduce((q,b)=>q+b[i],0)/bs.length)})():(altSyms.length?buyHold(PB(altSyms[0])):null);
 return{st,pnl:sim.pnl,paid:sim.paid,trades:sim.trades,from:dates[0],to:dates.at(-1),n:dates.length,dates,e:sim.eqP,bhTrd:ath0(buyHold(P(trd))),bhSig:sig!=trd?ath0(buyHold(P(sig))):null,bhAlt:bhA?ath0(bhA):null,sigN:sig,trdN:trd}}
 {const t=synTxt([trd,...cmp],dates[0]),el=$('synNote');el.style.display=t?'':'none';el.textContent=t?'⚠ '+t+'입니다. 참고용으로 보세요.':''}
 // 추가 매수 확률은 시작일과 상관없이 받을 수 있는 가장 옛 시세부터 모은 사례로 구한다(날마다 그 전에 끝난 거래만 씀). 못 받으면 이 기간의 사례만 쓴다
-let mid=null;{if(s>MID_FROM)try{const h=await run({silent:true,mid:true,from:MID_FROM,alt:'',cf:{ar:cf.ar,b:cf.b,w0:cf.w0}});if(h&&h.mid&&h.sigN===sig&&h.trdN===trd&&h.mid.held===w.at(-1)>.01){const m=new Map(h.dates.map((d,i)=>[d,h.mid.p[i]]));mid={...h.mid,p:dates.map(d=>m.has(d)?m.get(d):NaN)}}}catch(x){}if(stale())return null;mid=mid||midOwn()}
+let mid=null;{if(s>MID_FROM)try{const h=await run({silent:true,mid:true,from:MID_FROM,alt:'',cf:{ar:cf.ar,b:cf.b,w0:cf.w0}});if(h&&h.mid&&h.sigN===sig&&h.trdN===trd&&h.mid.p.at(-1)>=0){const m=new Map(h.dates.map((d,i)=>[d,h.mid.p[i]]));mid={...h.mid,p:dates.map(d=>m.has(d)?m.get(d):NaN)}}}catch(x){}if(stale())return null;mid=mid||midOwn()}
 const ctx={mid,syn:SYNR[trd]&&SYNR[trd].to>=dates[0]?dates.findIndex(d=>d>=SYNR[trd].real):-1,trades:sim.list,w,sigs:sim.sigs||null,now:nowInfo(fpx,evs,cf,full),lines:cf.ar.filter(r=>r.ty==='ma').map(r=>{const mv=ma(fpx,r.n);return{name:`이평${r.k} ${r.n}일선(${sig})`,c:ruleCol(r.k),e:pos.map(i=>mv[i]/fpx[pos[0]]*100)}})};
 // 보유 비교는 그 시점에 팔았다고 가정한 세후 가치(수익의 세율만큼 차감, 손실은 그대로)
 const ath=e=>e.map((v,i)=>i==e.length-1?v-Math.max(0,v-100)*taxRate:v),sfx=taxRate>0?' (세후)':'';
@@ -485,7 +485,7 @@ g.save();g.beginPath();g.rect(L,0,W-L-R,H);g.clip();const G=g.createLinearGradie
 let pen=false;for(let i=Math.max(0,Math.floor(V.a));i<=Math.min(n-1,Math.ceil(V.b));i++){if(!(p[i]>=0)){pen=false;continue}pen?g.lineTo(X(i),Y(p[i])):g.moveTo(X(i),Y(p[i]));pen=true}g.stroke();
 if(p[n-1]>=0&&V.b>=n-1.5){g.fillStyle=pColor(pStep(p[n-1]),C);g.strokeStyle=C('--fg');g.lineWidth=1.5;g.beginPath();g.arc(X(n-1)-5,Y(p[n-1]),4.5,0,6.3);g.fill();g.stroke()}
 const q=PICK.cv;if(q!=null&&q<n){g.strokeStyle=C('--fg');g.lineWidth=1;g.setLineDash([3,3]);g.beginPath();g.moveTo(X(q),T);g.lineTo(X(q),H-B);g.stroke();g.setLineDash([])}g.restore()}
-function pbarSync(ctx,redraw){const b=$('pbar');b.hidden=!(ctx&&ctx.mid&&ctx.mid.p.some(v=>v>=0));b.setAttribute('aria-pressed',String(!HID.prob));if(!b.hidden){const m=ctx.mid,p=m.p.at(-1);b.innerHTML=`<span>${HID.prob?'▸':'▾'} 추가 매수 이익 확률</span> <b>지금 ${p>=0?pChip(p)+Math.round(p*100)+'%':'사례 부족'}</b>${m.stop?' · ⛔ 비상 정지 중':''}`}b.onclick=()=>{if(HID.prob)delete HID.prob;else HID.prob=1;saveHid();pbarSync(ctx,redraw);redraw()}}
+function pbarSync(ctx,redraw){const b=$('pbar');b.hidden=!(ctx&&ctx.mid&&ctx.mid.p.some(v=>v>=0));b.setAttribute('aria-pressed',String(!HID.prob));if(!b.hidden){const m=ctx.mid,p=m.p.at(-1);b.innerHTML=`<span>${HID.prob?'▸':'▾'} 지금 넣으면 3개월 뒤 이익 확률</span> <b>지금 ${p>=0?pChip(p)+Math.round(p*100)+'%':'사례 부족'}</b>`}b.onclick=()=>{if(HID.prob)delete HID.prob;else HID.prob=1;saveHid();pbarSync(ctx,redraw);redraw()}}
 function draw(out,dates,ctx){const mls=((ctx&&ctx.lines)||[]).filter(o=>!HID['ma:'+o.name]),c=$('cv'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;c.width=W*dpr;c.height=H*dpr;const g=c.getContext('2d');g.scale(dpr,dpr);
 const vis=out.filter(o=>!o.hidden),pos=logOk(vis.length?vis:out),lg=$('log').checked&&pos,f=v=>lg?Math.log(v):v,L=50,B=22,T=8,R=8,n=dates.length,V=vw('cv',n),i0=Math.max(0,Math.floor(V.a)),i1=Math.min(n-1,Math.ceil(V.b)),all2=[...(vis.length?vis:out).flatMap(o=>o.e.slice(i0,i1+1)),...mls.flatMap(o=>o.e.slice(i0,i1+1))].filter(Number.isFinite).map(f),[lo,hi]=extent(all2);
 const X=i=>L+(i-V.a)/((V.b-V.a)||1)*(W-L-R),Y=v=>T+(1-(f(v)-lo)/(hi-lo||1))*(H-T-B),C=inks();g.font='11px system-ui';g.fillStyle=C('--fg');g.strokeStyle=C('--bd');
@@ -504,7 +504,7 @@ g.closePath();g.fill();g.stroke()};
 ctx.trades.forEach(t=>{if(!sigIgnore(t)&&e0[t.i]!=null&&!HID['mk:'+sigKey(t)])mk(t.i,sigKey(t),t.side=='B')});
 // 5/1 세금 납부용 매도는 신호 매도가 아니므로 작은 회색 점으로만 표시
 ctx.trades.forEach(t=>{if(t.side=='S'&&/세금/.test(t.rule||'')&&t.asset!='Y'&&e0[t.i]!=null){g.fillStyle=C('--mut');g.beginPath();g.arc(X(t.i),Y(e0[t.i]),3,0,6.3);g.fill()}})
-}g.restore();cvLabel('cv','수익률 차트',out,dates);pickDraw('cv',g,X,T,H,B,C,dates,[...vis,...mls],probOn(ctx)?i=>ctx.mid.p[i]>=0?`추가 매수 이익 확률 ${pChip(ctx.mid.p[i])}<b>${Math.round(ctx.mid.p[i]*100)}%</b>`+(ctx.w[i]>.01?'':' (쉬는 때)'):'확률 사례 부족':null);drawProb(dates,ctx)}
+}g.restore();cvLabel('cv','수익률 차트',out,dates);pickDraw('cv',g,X,T,H,B,C,dates,[...vis,...mls],probOn(ctx)?i=>ctx.mid.p[i]>=0?`3개월 뒤 이익 확률 ${pChip(ctx.mid.p[i])}<b>${Math.round(ctx.mid.p[i]*100)}%</b>`+(ctx.w[i]>.01?'':' (쉬는 때)'):'확률 사례 부족':null);drawProb(dates,ctx)}
 
 const bkT=b=>`ATR${b.n} ${pctTxt(b.th)}`;
 const rsx=r=>[...(r.rules||[]).map(x=>`${rnm(x)} ↑${pctTxt(x.up)}${x.fu==='o'?'(시가)':'(종가)'} ↓${pctTxt(x.dn)}${x.fd==='o'?'(시가)':'(종가)'}`),...(r.bk?['비상 정지 '+bkT(r.bk)]:[])].join(' · '),rcell=r=>(r.rules||[]).map(x=>`<td>${x.ty==='vote'?'투표':(x.ty==='roc'?'ROC':x.ty==='hv'?'HV':'')+x.n}<br><span class="mut">↑${pctTxt(x.up)}${x.fu==='o'?'(시가)':'(종가)'} ↓${pctTxt(x.dn)}${x.fd==='o'?'(시가)':'(종가)'}</span></td>`).join('')+(r.bk?`<td>ATR${r.bk.n}<br><span class="mut">기준 ${pctTxt(r.bk.th)}</span></td>`:''),rhead=()=>((swMeta&&swMeta.rk)||[1,2]).map(k=>`<th>규칙${k}</th>`).join('')+(swMeta&&swMeta.bk?'<th>비상 정지</th>':'');

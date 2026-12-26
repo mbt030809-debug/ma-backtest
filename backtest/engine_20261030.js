@@ -194,49 +194,27 @@ function voteNow(px, tr) {
   return { v, hold, dist, z, p: Number.isFinite(z) ? (hold ? FLIP.hold : FLIP.cash)[FLIP.e.filter(x => z >= x).length] : NaN };
 }
 // ---- 추가 매수 확률 ----
-// 그날 종가를 보고 다음 거래일 시가(ox 가 없으면 종가)에 사서 '다음 매도'(보유 구간이 끝나는 실제 체결)까지 들고 갔을 때 이익일 확률. 수수료는 양쪽에 낸다.
-// 보유 중에 사면 그 구간의 매도까지, 쉬는 때(현금) 사면 다음 보유 구간의 매도까지다. 보유 중과 쉬는 때, 이평선 위와 아래의 사례는 섞지 않는다.
-// dist = 이평선과의 거리(종가 ÷ 이평 − 1). 거리가 비슷했던(±2%p) 첫날에 산 결과를 구간마다 1표로 세고 ±2%p 로 고르게 한다. 사례가 적을 때 치우치지 않게 (이익 + 1) ÷ (사례 + 2) 로 계산한다.
-// 미래를 보지 않는다: 어떤 날의 확률에는 그날까지 매도가 끝난 사례만 쓴다. 쉬는 때의 사례는 다음 보유 구간이 끝난 뒤에야 들어간다.
-// 그 거리의 표가 MID_MIN 개보다 적으면 같은 쪽에서 가장 가까운 거리, 그것도 없으면 같은 상태(보유/쉼) 전체, 그것도 없으면 모든 사례의 비율을 쓴다. 모든 사례가 MID_MIN 개보다 적은 맨 처음만 NaN.
-// 비상 정지로 쉬는 날(stop)은 평소의 쉬는 때보다 훨씬 위험하므로 따로 모으고, 다른 상태의 비율을 빌리지 않는다(사례가 없으면 50%에서 시작).
-// 결과: { stop 마지막 날 비상 정지 중인지, held 마지막 날 보유 중인지, now 이평선 위 1/아래 0, s 보유 중 [아래, 위], c 쉬는 때 [아래, 위], p }. s·c 의 칸 = { n, win, avg 평균 수익, worst 가장 나쁜 결과, dip 도중 최저 }
-const MID_MIN = 3;
-function midBuy(px, ox, w, dist, list, fee, stop) {
-  const n = px.length, G = 0.005, H = 4, lo = -60, NC = 180, held = i => w[i] > 0.01, above = dist.map(d => d > 0 ? 1 : 0), out = {}, p = Array(n).fill(NaN);
-  const cellOf = i => { const c = Math.round(dist[i] / G) - lo; return above[i] ? Math.min(NC, Math.max(-lo, c)) : Math.max(0, Math.min(-lo - 1, c)); }, same = (j, k) => (j >= -lo) === (k >= -lo); // 칸: -30%~+60%, 0.5%p 간격
-  const pool = () => ({ cells: Array.from({ length: NC + 1 }, () => [0, 0]), n: 0, win: 0, s: [0, 1].map(() => ({ n: 0, win: 0, avg: 0, worst: 0, dip: 0 })) }), T = [pool(), pool(), pool()], stOf = i => held(i) ? 1 : stop && stop[i] ? 2 : 0; // T[0] 쉬는 때, T[1] 보유 중, T[2] 비상 정지로 쉬는 때
-  for (const t of list) if (t.side === 'S' && t.asset === 'X' && t.rule !== '세금 납부용 매도') out[t.i] = t.price;
-  const buyAt = j => ox && ox[j + 1] > 0 ? ox[j + 1] : px[j + 1];
-  const mark = (y, a, b) => { // a~b-1 날의 확률을 지금까지 모은 사례로 정한다
-    const q = T[y], o = T[y ? 0 : 1], all = q.n + o.n, rate = y === 2 ? (q.win + 1) / (q.n + 2) : q.n >= MID_MIN ? (q.win + 1) / (q.n + 2) : all >= MID_MIN ? (q.win + o.win + 1) / (all + 2) : NaN;
-    const curve = q.cells.map((v, k) => { if (v[0] < MID_MIN) return NaN; let u = 0, z = 0; for (let j = Math.max(0, k - H); j <= Math.min(NC, k + H); j++) if (same(j, k) && q.cells[j][0] >= MID_MIN) { const g = H + 1 - Math.abs(j - k); u += g * (q.cells[j][1] + 1) / (q.cells[j][0] + 2); z += g; } return u / z; });
-    for (let i = a; i < b; i++) {
-      if (!Number.isFinite(dist[i]) || stOf(i) !== y) continue;
-      const c = cellOf(i); let v = curve[c];
-      for (let t = 1; !(v >= 0) && t <= NC; t++) for (const k of [c - t, c + t]) if (!(v >= 0) && k >= 0 && k <= NC && same(k, c)) v = curve[k];
-      p[i] = v >= 0 ? v : rate;
-    }
-  };
-  const add = (y, a, b, x) => { // a~b-1 날에 사서 x 날 매도한 사례
-    const q = T[y], seen = {}, st = [0, 0]; let any = false;
-    for (let j = a; j < Math.min(b, x - 1); j++) {
-      if (!Number.isFinite(dist[j]) || stOf(j) !== y) continue;
-      const c = cellOf(j), k = above[j], buy = buyAt(j), r = (out[x] || px[x]) / buy * (1 - fee) ** 2 - 1, win = r > 0 ? 1 : 0;
-      if (!any) { any = true; q.n++; q.win += win; }
-      if (!st[k]) { st[k] = 1; const z = q.s[k]; z.n++; z.win += win; z.avg += r; z.worst = Math.min(z.worst, r); for (let i = j + 1; i < x; i++) z.dip = Math.min(z.dip, px[i] / buy - 1); }
-      for (let m = Math.max(0, c - H); m <= Math.min(NC, c + H); m++) if (same(m, c) && !seen[m]) { seen[m] = 1; q.cells[m][0]++; q.cells[m][1] += win; }
-    }
-  };
-  for (let g = 0; g < n;) { // 쉬는 구간 g~a-1, 이어지는 보유 구간 a~x-1
-    let a = g; while (a < n && !held(a)) a++;
-    let x = a; while (x < n && held(x)) x++;
-    mark(0, g, a); mark(2, g, a); mark(1, a, x);
-    if (x < n) { add(0, g, a, x); add(2, g, a, x); add(1, a, x, x); }
-    g = x;
+// 그날 종가를 보고 다음 거래일부터 이 전략에 돈을 넣어 규칙대로 ADD_H 거래일(약 3개월) 따라가면 이익일 확률. e = 전략의 날마다 평가액.
+// 쉬는 때 넣은 돈은 규칙대로 현금으로 기다렸다가 매수 신호에 산다. 그래서 어느 날이든 뜻이 같고, 매수·매도로 상태가 바뀌어도 튀지 않는다.
+// dist = 가장 긴 이평선과의 거리(종가 ÷ 이평 − 1). 거리가 비슷했던 날(1%p 칸, 가까울수록 크게 셈)의 결과를 모으고, 사례가 적을수록 평소 비율 쪽으로 당긴다.
+// 미래를 보지 않는다: 어떤 날의 확률에는 그날까지 3개월이 다 지난 사례만 쓴다. 사례가 ADD_MIN 개보다 적은 맨 처음은 NaN.
+// 결과: { p 날마다의 확률, base 마지막 날의 평소 비율(모든 날), n 사례 수(날) }
+const ADD_H = 63, ADD_MIN = 500, ADD_W = 8; // ADD_W: 서로 겹치지 않는 3개월 8개만큼의 평소 비율을 섞는다
+function addProb(e, dist) {
+  const n = e.length, H = 12, NC = 100, cn = Array(NC + 1).fill(0), cw = Array(NC + 1).fill(0), p = Array(n).fill(NaN);
+  const K = Array.from({ length: 2 * H + 1 }, (_, k) => Math.exp(-((k - H) ** 2) / 18)), cell = v => Math.max(0, Math.min(NC, Math.round(v * 100) + 40)); // 칸: -40%~+60%
+  let a = 0, b = 0, base = NaN;
+  for (let i = 0; i < n; i++) {
+    const j = i - ADD_H - 1; // j 날에 정해 j+1 날에 넣은 돈의 결과가 오늘 정해진다
+    if (j >= 0) { const win = e[i] > e[j + 1] ? 1 : 0; a++; b += win; if (Number.isFinite(dist[j])) { const c = cell(dist[j]); cn[c]++; cw[c] += win; } }
+    if (a < ADD_MIN) continue;
+    base = (b + 2 * ADD_H) / (a + 4 * ADD_H); p[i] = base;
+    if (!Number.isFinite(dist[i])) continue;
+    const c = cell(dist[i]), W = ADD_W * ADD_H; let u = W * base, z = W;
+    for (let k = -H; k <= H; k++) if (c + k >= 0 && c + k <= NC) { u += K[k + H] * cw[c + k]; z += K[k + H] * cn[c + k]; }
+    p[i] = u / z;
   }
-  for (const q of T) for (const z of q.s) z.avg = z.n ? z.avg / z.n : NaN;
-  return { stop: stOf(n - 1) === 2, held: held(n - 1), now: above[n - 1], s: T[1].s, c: T[0].s, p };
+  return { p, base, n: a };
 }
 // r = { ty:'ma'|'roc'|'hv'|'vote', n, th } (vote 는 n = VOTE_N 고정, th 안 씀)
 const ruleFlags = (px, r) => r.ty === 'vote' ? levelFlags(voteSeries(px), 0.5 - 1e-9) : r.ty === 'roc' ? levelFlags(rocSeries(px, r.n), 0) : r.ty === 'hv' ? levelFlags(hvSeries(px, r.n), r.th) : crossFlags(px, r.n);
@@ -351,4 +329,4 @@ function statsLite(e, yrs) {
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
-if (typeof module !== 'undefined') module.exports = { midBuy, voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
+if (typeof module !== 'undefined') module.exports = { addProb, voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
