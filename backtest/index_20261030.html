@@ -252,10 +252,20 @@ const needOpenNow=(ar=activeRules())=>ar.some(r=>(r.up!=null&&r.fu==='o')||(r.dn
 // 시세가 모자라 늦춘 시작일: want = 사용자가 고른 날, eff = 실제 시작일. 칸에는 eff 를 보이고 계산은 want 로 한다(지표 기간을 줄이면 고른 날까지 다시 앞당겨짐)
 let SADJ=null;const startVal=()=>{const v=$('s').value;return SADJ&&SADJ.eff===v?SADJ.want:v};
 // 실행이 끝나면 시작일 칸을 실제 시작일로 맞춘다. raw = 실행할 때 칸에 있던 값(그 사이 고쳤으면 건드리지 않음)
-function fixStart(raw,s,d0,sig,trd,full,maxN,trdFirst){if($('s').value!==raw)return;const ready=maxN>1?full[maxN-1]:'',byInd=ready>s,was=JSON.stringify(SADJ);
+function fixStart(raw,s,d0,sig,trd,full,maxN,trdFirst,rec=SYNR){if($('s').value!==raw)return;const ready=maxN>1?full[maxN-1]:'',byInd=ready>s,was=JSON.stringify(SADJ);
 SADJ=d0>s&&(byInd||dday(s,trdFirst)>5)?{want:s,eff:d0}:null;$('s').value=SADJ?d0:s;
-$('sNote').textContent=!SADJ?'':(byInd&&ready>=trdFirst?`${sig} ${SYNR[sig]&&sig===trd?'추정 ':''}시세가 ${full[0]}부터라 ${maxN}일치가 쌓인 날로 시작일을 맞췄습니다`:`${trd} ${SYNR[trd]?'추정 ':'실제 '}시세가 ${trdFirst}부터라 시작일을 맞췄습니다`)+` (고른 날짜 ${s})`;
+$('sNote').textContent=!SADJ?'':(byInd&&ready>=trdFirst?`${sig} ${rec[sig]&&sig===trd?'추정 ':''}시세가 ${full[0]}부터라 ${maxN}일치가 쌓인 날로 시작일을 맞췄습니다`:`${trd} ${rec[trd]?'추정 ':'실제 '}시세가 ${trdFirst}부터라 시작일을 맞췄습니다`)+` (고른 날짜 ${s})`;
 if(JSON.stringify(SADJ)!==was)save();if($('s').value!==raw)updAvail()}
+// 종목·날짜·지표 기간·추정 스위치를 고치면 실행하지 않아도 잠시 뒤 시작일 칸을 맞춘다. 실행 결과와 추정 구간 기록(SYNR)은 건드리지 않는다
+let asKey='',asTm=null;
+const asNow=()=>{try{return JSON.stringify([$('sig').value,$('trd').value,startVal(),$('e').value,$('synon').checked,needDays()])}catch(x){return''}};
+function autoStart(){const k=asNow();if(!k||k===asKey)return;clearTimeout(asTm);asTm=setTimeout(()=>autoStartNow().catch(()=>{}),500)}
+async function autoStartNow(){const k=asNow();if(!k)return;if(runBusy){clearTimeout(asTm);asTm=setTimeout(()=>autoStartNow().catch(()=>{}),500);return}
+const[sig,trd]=['sig','trd'].map(i=>$(i).value.trim().toUpperCase()),raw=$('s').value,s=startVal(),e=$('e').value,maxN=needDays();if(!SYM_OK.test(sig)||!SYM_OK.test(trd)||!(s>='1950')||!(e>s))return;
+const x=new Date(s);x.setDate(x.getDate()-Math.ceil(maxN*1.5)-14);const rec={},xs=x.toISOString().slice(0,10),a=await (sig==trd?loadL:load)(sig,xs,e,false,rec),b=await loadL(trd,s,e,false,rec);
+if(asNow()!==k||runBusy||!a.length||!b.length)return;const full=a.map(r=>r[0]).sort(),s2=readyStart(full,maxN,s);
+if(s2==null){$('sNote').textContent=`${sig} 시세가 ${full.length}일뿐이라 ${maxN}일치 지표를 만들 수 없습니다`;return}
+const has=new Set(b.map(r=>r[0])),d0=full.find(d=>d>=s2&&has.has(d));if(!d0)return;asKey=k;fixStart(raw,s,d0,sig,trd,full,maxN,b[0][0],rec)}
 const KEY='mabt_settings_v1',IDS=['sig','trd','cmp','s','init','cash','delay','hvt','hvn','hvl','hvs','bky','bkn','bkt','bkd','pkn','pks','pkb','tax','fee','sk','mddlim','alt','altsort','altref','altpin','altk2','altlist','altn'];
 // ---- 규칙 목록 화면 ----
 const ea=v=>String(v==null?'':v).replace(/"/g,'&quot;');
@@ -284,7 +294,7 @@ $('rulesBox').addEventListener('click',e=>{const d=e.target.dataset&&e.target.da
 $('ruleAdd').onclick=()=>{RULES.push(newRule(Math.max(0,...RULES.map(r=>+r.n||0))+100,'100','0'));renderRules();try{estSweep()}catch(x){}save()};
 $('swRulesBox').addEventListener('input',e=>{const t=e.target,row=t.closest('[data-k]');if(!row||!t.dataset.f)return;RULES[+row.dataset.k][t.dataset.f]=t.value;try{estSweep()}catch(x){}})}
 function altBadge(){const v=($('alt').value||'').trim().toUpperCase(),el=$('altbadge');if(!el)return;if(!v){el.innerHTML='';return}el.innerHTML=`<span>🛡 판 동안 <b>${v.replace(/[^A-Z0-9.^=,\-+]/g,'')}</b> 보유</span><button id="altCashCmp" type="button">현금과 비교</button><button id="altclr" type="button">해제</button>`;$('altclr').onclick=()=>{$('alt').value='';altBadge();save();goTab('bt');userRun()};$('altCashCmp').onclick=()=>{const only=v.replace(/[^A-Z0-9.^=,\-+]/g,'').split(/[,+]/).filter(x=>x&&x!='AUTO');goTab('def');recommend(only.length?{only}:undefined)}}
-function save(){altBadge();if(undoS&&undoS.after!==cfgKey())hideUndo();try{alPush()}catch(x){}try{syncCtx()}catch(x){}try{const o={};IDS.forEach(i=>o[i]=$(i).value);o.nohold=$('nohold').checked;o.hvon=$('hvon').checked;o.bkon=$('bkon').checked;o.bkm=BKM;o.pkon=$('pkon').checked;o.synon=$('synon').checked;o.rules=JSON.stringify(RULES);if(startVal()!==o.s)o.sw=startVal();localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
+function save(){altBadge();if(undoS&&undoS.after!==cfgKey())hideUndo();try{alPush()}catch(x){}try{syncCtx()}catch(x){}try{autoStart()}catch(x){}try{const o={};IDS.forEach(i=>o[i]=$(i).value);o.nohold=$('nohold').checked;o.hvon=$('hvon').checked;o.bkon=$('bkon').checked;o.bkm=BKM;o.pkon=$('pkon').checked;o.synon=$('synon').checked;o.rules=JSON.stringify(RULES);if(startVal()!==o.s)o.sw=startVal();localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
 function restore(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(!o)return false;
 if(o.rules){try{const r=JSON.parse(o.rules);if(Array.isArray(r))RULES=r.map(x=>Object.assign(newRule(137,'',''),x))}catch(x){}}
 IDS.forEach(i=>{if(o[i]!=null&&$(i))$(i).value=o[i]});SADJ=o.sw&&o.s?{want:o.sw,eff:o.s}:null;['sk','altsort'].forEach(i=>{if(!$(i).value)$(i).value='tot'});if(o.nohold!=null)$('nohold').checked=o.nohold;if(o.hvon!=null)$('hvon').checked=o.hvon;if(o.bkon!=null)$('bkon').checked=o.bkon;if(o.bkm&&o.bkm.hv&&o.bkm.atr)BKM=o.bkm;bkCur=$('bky').value==='atr'?'atr':'hv';bkSwitch();if(o.pkon!=null)$('pkon').checked=o.pkon;if(o.synon!=null)$('synon').checked=o.synon;
@@ -578,10 +588,10 @@ const SYN={TQQQ:[3,'QQQ','^NDX'],QLD:[2,'QQQ','^NDX'],TECL:[3,'XLK'],ROM:[2,'XLK
 $('synList').textContent=Object.keys(SYN).join(', ');
 const synOf=x=>$('synon').checked?SYN[x]:null;
 // 시세를 받고, 시작일이 상장 전인 레버리지 ETF면 앞 구간을 추정치로 채운다. SYNR[종목]={from,to,txt}: 채운 구간
-async function loadL(sym,s,e,needOpen){const rows=await load(sym,s,e,needOpen),m=synOf(sym);delete SYNR[sym];if(!m||!rows.length||dday(s,rows[0][0])<=5)return rows;
+async function loadL(sym,s,e,needOpen,rec=SYNR){const rows=await load(sym,s,e,needOpen),m=synOf(sym);delete rec[sym];if(!m||!rows.length||dday(s,rows[0][0])<=5)return rows;
 const t0=rows[0][0];let base=await load(m[1],s,e);if(!base.length)return rows;if(m[2]&&dday(s,base[0][0])>5){const b0=base[0],ix=(await load(m[2],s,e)).filter(r=>r[0]<=b0[0]);if(ix.length>1&&ix.at(-1)[0]===b0[0]){const k=b0[1]/ix.at(-1)[1];base=ix.slice(0,-1).map(r=>[r[0],r[1]*k]).concat(base)}}
 let rate=[];try{rate=await load('^IRX',s,e)}catch(x){}
-const out=synthRows(rows,base,rate,m[0]);if(out.length>rows.length)SYNR[sym]={from:out[0][0],to:out[out.length-rows.length-1][0],real:t0,txt:`${m[1]} ${m[0]}배`};return out}
+const out=synthRows(rows,base,rate,m[0]);if(out.length>rows.length)rec[sym]={from:out[0][0],to:out[out.length-rows.length-1][0],real:t0,txt:`${m[1]} ${m[0]}배`};return out}
 // 결과에 들어간 추정 구간 안내(없으면 '')
 function synTxt(syms,from){return[...new Set(syms)].map(x=>SYNR[x]&&SYNR[x].to>=from?`${x} ${SYNR[x].from>from?SYNR[x].from:from}~${SYNR[x].to}`+`은 실제 시세가 아니라 ${SYNR[x].txt}로 추정한 값`:'').filter(Boolean).join(' · ')}
 async function updAvail(){const el=$('symavail');const syms=[...new Set([$('sig').value,$('trd').value,...$('cmp').value.split(','),...$('alt').value.split(',')].map(x=>x.trim().toUpperCase()).filter(x=>x&&x!='AUTO'))];if(!syms.length){el.textContent='';return}

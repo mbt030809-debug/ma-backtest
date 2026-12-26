@@ -22,7 +22,9 @@ const LATE = { s: '2001-01-02', alt: '', rules: JSON.stringify([{ on: true, ty: 
     if (name === '475-dark') { await p.evaluate(() => document.getElementById('tabTop').scrollIntoView()); await p.screenshot({ path: path.join(OUT, name + '-screen.png') }); }
     if (more) { // 스위치를 누르기만 해도 시작일이 바뀌는지
       const v = () => p.evaluate(() => [document.getElementById('s').value, window._last[1][0], document.getElementById('sNote').textContent]), flip = async () => { await p.evaluate(() => { document.querySelector('#cfgBox .more').open = true; window._last = null; }); await p.click('#synon'); await p.waitForFunction(() => window._last, null, { polling: 200, timeout: 30000 }); await p.waitForTimeout(500); return v(); };
-      const on = await v(), off = await flip(); await p.locator('#cfgBox').screenshot({ path: path.join(OUT, name + '-off.png') }); const on2 = await flip(); console.log('추정 켬', on, '\n추정 끔', off, '\n다시 켬', on2);
+      const on = await v(), off = await flip(); await p.locator('#cfgBox').screenshot({ path: path.join(OUT, name + '-off.png') }); const on2 = await flip(); const tr = []; for (const n of ['100', '600']) { await p.fill('#rulesBox [data-f="n"]', n); await p.press('#rulesBox [data-f="n"]', 'Tab'); await p.waitForTimeout(1500); tr.push(await v()); }
+      console.log('이평 100·600 입력(실행 안 함)', tr.map(x => x[0])); if (!(tr[0][0] === '2001-01-02' && tr[1][0] === on[0])) { bad++; console.log('✗ 실행 없이 바뀜'); }
+      console.log('추정 켬', on, '\n추정 끔', off, '\n다시 켬', on2);
       if (!(on[0] === on[1] && on[0] > '2002' && on[0] < '2003' && off[0] === '2010-02-11' && off[1] === off[0] && on2[0] === on[0])) { bad++; console.log('✗ 시작일 기준'); }
     }
     await cx.close();

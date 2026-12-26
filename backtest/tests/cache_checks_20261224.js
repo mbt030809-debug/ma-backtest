@@ -317,6 +317,20 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     const u = mk({ settings: { rules: R(60), trd: 'LATE' } }); u.M.first.LATE = '2018-05-01'; await u.ready(); await u.ev('run()'); ok(u.el('s').value === '2018-05-01' && u.el('sNote').textContent.includes('LATE 실제 시세가 2018-05-01부터'), '매매 종목이 더 늦게 상장했으면 그 상장일', [u.el('s').value, u.el('sNote').textContent]);
   }
 
+  console.log('4-12) 실행하지 않아도 시작일이 바뀜');
+  {
+    const p = fresh({ settings: { sig: '^NDX', trd: 'TQQQ', cmp: '', s: '2009-06-01', synon: true, rules: [{ on: true, n: 20, up: '100', dn: '0' }] } }); p.M.first.TQQQ = '2012-02-13'; const o = p.M.rows; p.M.rows = (s, a, b) => s === '^IRX' ? o(s, a, b).map(r => [r[0], 3, 3]) : o(s, a, b);
+    await p.ready(); const nd = n => o('^NDX', '2009-01-01', '2026-12-22')[n - 1][0], v = () => p.el('s').value, T = () => p.ev('JSON.stringify([_last[1][0],runTok])'), t0 = T();
+    const go = async js => { p.ev(js + ';save()'); await sleep(900); return v(); };
+    ok(v() === '2009-06-01', '시세가 충분하면 고른 날짜 그대로', v());
+    ok(await go("RULES[0].n='300'") === nd(300) && T() === t0, '이평 300으로 고치면 실행 없이 시작일이 바뀌고 결과는 그대로', [v(), nd(300), t0, T()]);
+    ok(await go("RULES[0].n='600'") === nd(600), '600 으로 늘리면 더 늦어짐', [v(), nd(600)]);
+    ok(await go("$('synon').checked=false") === '2012-02-13', '추정을 끄면 상장일', v());
+    ok(await go("$('synon').checked=true;RULES[0].n='20'") === '2009-06-01', '줄이면 고른 날짜로 돌아감', v());
+    ok(await go("RULES[0].n='9000'") === '2009-06-01' && /만들 수 없습니다/.test(p.el('sNote').textContent), '시세보다 긴 기간이면 이유를 안내', [v(), p.el('sNote').textContent]);
+    await go("RULES[0].n='300'"); await p.ev('run()'); ok(p.ev('_last[1][0]') === v() && v() === nd(300), '실행 결과의 첫날 = 미리 바뀐 시작일', [v(), p.ev('_last[1][0]')]);
+  }
+
   console.log('4-11) 상장 전 추정 스위치에 따라 시작일 기준이 바뀜');
   for (const sig of ['^NDX', 'TQQQ']) {
     const p = fresh({ settings: { sig, trd: 'TQQQ', cmp: '', s: '2009-06-01', synon: true, rules: [{ on: true, n: 300, up: '100', dn: '0' }] } }); p.M.first.TQQQ = '2012-02-13'; const o = p.M.rows; p.M.rows = (s, a, b) => s === '^IRX' ? o(s, a, b).map(r => [r[0], 3, 3]) : o(s, a, b);
