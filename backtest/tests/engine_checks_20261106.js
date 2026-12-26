@@ -86,7 +86,7 @@ console.log('5) 목표 주식비율(simulateTargets): 0%→50% 는 50% 매수, 1
 { // 독립 구현(값 기준)과 일치: 현금 / 방어자산 1개, 세금·수수료 0 (방어 ETF 시가 체결·결측 종가 대체 포함)
  const ref=(px,py,evs,init,dflt,ig,ox,oy)=>{const n=px.length,pos=v=>Number.isFinite(v)&&v>0;
   let cash=0,S=init*100/px[0],D=py?(1-init)*100/py[0]:0;if(!py)cash=(1-init)*100;let pend=null;const eq=[],w=[];
-  for(let i=0;i<n;i++){if(i>0)cash*=ig[i];for(const e of evs)if(e.f[i]){const d=e.d!=null?e.d:dflt;pend=i+d<n?{day:i+d,t:e.t,fill:e.fill}:null}
+  for(let i=0;i<n;i++){if(i>0)cash*=ig[i];
    if(pend&&pend.day===i){const hasOx=!!(ox&&pos(ox[i])),hasOy=!!(oy&&pos(oy[i]));
     let atOpen=pend.fill==='o'&&hasOx&&(!py||!(D>0)||hasOy);
     let pe=atOpen?ox[i]:px[i],pye=py?(atOpen?(hasOy?oy[i]:NaN):py[i]):0;
@@ -96,6 +96,7 @@ console.log('5) 목표 주식비율(simulateTargets): 0%→50% 는 50% 매수, 1
     pend=null;const eps=1e-9*Math.max(tot,1);
     if(sv>want+eps){const amt=sv-want;S=want/pe;if(py)D+=amt/pye;else cash+=amt}
     else if(want>sv+eps){let need=want-sv;const c=Math.min(cash,need);cash-=c;need-=c;if(need>0&&py)D-=need/pye;S=want/pe}}
+   for(const e of evs)if(e.f[i]){const d=e.d!=null?e.d:dflt;pend=i+d<n?{day:i+d,t:e.t,fill:e.fill}:null}
    const v=cash+S*px[i]+(py?D*py[i]:0);eq.push(v);w.push(S*px[i]/v)}return{eq,w}};
  let tot=0,worst=0;for(let tt=0;tt<1500;tt++){const N=[30,120,400][tt%3];let a=100,b=100;const px=[],py=[],ox=[],oy=[];for(let i=0;i<N;i++){const pa=a,pb=b;a*=1+(rnd()-.5)*.06;b*=1+(rnd()-.45)*.01;px.push(a);py.push(b);ox.push(rnd()<.1?NaN:pa*(1+(rnd()-.5)*.03));oy.push(rnd()<.15?NaN:pb*(1+(rnd()-.5)*.02))}
   const ds=px.map((_,i)=>{const d=new Date('2015-01-02');d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10)});
@@ -104,6 +105,12 @@ console.log('5) 목표 주식비율(simulateTargets): 0%→50% 는 50% 매수, 1
   const o={init,delay:dflt,cashRate:cr,tax:0,fee:0,ox,oy:passOy},sim=E.simulateTargets(ds,px,useY?py:null,evs,o),R=ref(px,useY?py:null,evs,init,dflt,E.interestFactors(ds,cr),ox,passOy);tot++;
   let md=0;for(let i=0;i<N;i++)md=Math.max(md,Math.abs(sim.eq[i]-R.eq[i])/Math.max(1,R.eq[i]),Math.abs(sim.w[i]-R.w[i]));worst=Math.max(worst,md);ok(md<1e-9,'simulateTargets 가 독립 구현과 다름',{tt,useY,md})}
  console.log('   검사',tot,'건, 최대 오차',worst.toExponential(2))}
+console.log('5-2) 체결일 당일 신호는 그날 주문을 취소하지 못함');
+{const ds=mkDates(12),px=ds.map((_,i)=>100+i),ox=px.map(v=>v-.5),fl=(...a)=>ds.map((_,i)=>a.includes(i)),go=(evs,init)=>E.simulateTargets(ds,px,null,evs,{delay:1,init,cashRate:0,tax:0,fee:0,ox,sigs:true});
+ for(const fill of ['o','c']){let r=go([{f:fl(3),t:1,d:1,fill,label:'매수'},{f:fl(4),t:0,d:1,fill,label:'매도'}],0);ok(r.list.length===2&&r.list[0].i===4&&r.list[0].side==='B'&&r.list[0].price===(fill==='o'?103.5:104)&&r.list[1].i===5&&r.list[1].side==='S'&&r.sigs.every(x=>x.st==='x'),fill+': 3일 신호는 4일에 체결되고, 4일 종가 신호는 5일에 체결',r.list.map(x=>x.side+x.i));
+  r=go([{f:fl(3),t:1,d:2,fill,label:'매수'},{f:fl(4),t:0,d:1,fill,label:'매도'}],0);ok(r.list.length===0&&r.sigs[0].st==='c'&&r.sigs[1].st==='x',fill+': 체결 전날까지 나온 반대 신호는 전처럼 취소',r.list.map(x=>x.side+x.i))}
+ // 앞날을 보지 않는지: i 일까지의 체결은 i 일 종가 신호를 바꿔도 같아야 함
+ let same=true;for(let t=0;t<300;t++){const N=60,D=mkDates(N);let a=100;const p=[],o=[];for(let i=0;i<N;i++){const q=a;a*=1+(rnd()-.5)*.06;p.push(a);o.push(q*(1+(rnd()-.5)*.02))}const f1=D.map(()=>rnd()<.2),f2=D.map(()=>rnd()<.2),k=20+Math.floor(rnd()*30),mk=(x,y)=>[{f:x,t:1,d:1+t%3,fill:t%2?'o':'c'},{f:y,t:0,d:1,fill:t%2?'o':'c'}],O={delay:1,init:t%2,cashRate:0,tax:0,fee:0,ox:o},A=E.simulateTargets(D,p,null,mk(f1,f2),O),g1=f1.slice(),g2=f2.slice();g1[k]=!g1[k];g2[k]=rnd()<.5;const B=E.simulateTargets(D,p,null,mk(g1,g2),O);for(let i=0;i<=k;i++)if(A.eq[i]!==B.eq[i])same=false}ok(same,'k일 종가 신호가 k일까지의 체결을 바꾸지 않음(앞날을 보지 않음)')}
 console.log('6) 신호 기록(sigs): 체결/대기/취소 상태, 결과는 기록 여부와 무관');
 {const ds=mkDates(20),px=ds.map(()=>100),fl=a=>ds.map((_,i)=>a.includes(i)),ox=px.map(()=>95);
  const ev=(f,t,d,fill)=>({f:fl(f),t,d,label:'이평1 5일↑ → '+t*100+'%',rk:1,dir:'up',fill});

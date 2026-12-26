@@ -28,7 +28,7 @@ function makeTaxer(dates, rate) {
 // evs: 이벤트 배열(우선순위 오름차순 — 같은 날 여러 신호가 켜지면 배열에서 뒤에 있는 것이 이김).
 //   각 이벤트 { f: boolean[] (신호가 켜진 날), t: 목표 주식 비중 0~1, d: 지연(거래일, 1 이상), label, rk(규칙 번호), dir('up'|'dn'|'hv'|'bk') }
 //   날마다 목표가 다른 이벤트는 q 배열을 둔다: 켜진 날 i 의 주문 내용은 q[i]={t,d,label,rk,dir,fill} (hvEvents 가 만듦)
-// 이벤트가 켜지는 날 그 이벤트의 목표 비중으로 '대기 주문' 1개를 만들고 이전 대기 주문은 버린다(마지막 신호만 따름).
+// 이벤트가 켜지는 날 그 이벤트의 목표 비중으로 '대기 주문' 1개를 만들고 아직 체결되지 않은 이전 대기 주문은 버린다(마지막 신호만 따름). 체결일 당일의 신호는 그날 주문을 취소하지 못한다.
 // 체결일에 총자산(주식+현금+방어자산) 대비 주식 비중을 t 로 맞춘다: 부족하면 매수, 넘치면 매도(예: 0%→50% 는 50% 매수, 100%→50% 는 50% 매도).
 // 비중은 체결일에만 맞추고, 그 뒤 가격이 변해 비중이 달라져도 다음 신호까지 그대로 둔다.
 // py: 방어자산 가격(없으면 null=현금). 팔면 방어자산(들)을 동일 비중으로 사고, 살 때는 현금 → 방어자산 순으로 자금을 만든다.
@@ -66,8 +66,7 @@ function simulateTargets(dates, px, py, evs, o) {
       const unpaid = due - tk;
       if (unpaid > 1e-12) tx.defer(dates[i], unpaid);
       if (tk > 0) list.push({ i, si: i, side: 'T', rule: '세금 정산(전년도 순이익, 납부)', price: px[i], qty: 0, amt: tk, tax: tk, cash, sh }); }
-    // 신호: 켜진 이벤트 중 마지막(우선순위 가장 높은) 것이 대기 주문이 됨. 새 신호는 이전 대기 주문을 대체한다.
-    for (const e0 of evs) if (e0.f[i]) { const ev = e0.q ? e0.q[i] : e0, d = ev.d != null ? Math.max(1, ev.d | 0) : dflt; if (pend && pend.s) pend.s.st = 'c'; const sg = sgs ? { si: i, day: i + d, d, t: ev.t, label: ev.label, rk: ev.rk, dir: ev.dir, fill: ev.fill, st: 'p' } : null; if (sg) sgs.push(sg); pend = { day: i + d, t: ev.t, label: ev.label, si: i, rk: ev.rk, dir: ev.dir, fill: ev.fill, s: sg }; } // day >= n 이면 끝까지 체결되지 않는 대기 주문
+    // 오늘 체결할 주문을 먼저 체결한다. 신호는 종가로 확인하므로, 오늘 종가 신호로 오늘 시가·종가 주문을 취소할 수 없다.
     if (pend && pend.day === i) {
       const od = pend; pend = null;
       // 체결 가격: 이벤트마다 종가(기본) 또는 시가(o.ox, o.oy). 체결 참여 종목 중 하나라도 시가가 없으면 주문 전체를 종가로 체결. 하루 평가는 항상 종가.
@@ -103,6 +102,8 @@ function simulateTargets(dates, px, py, evs, o) {
           list.push({ i, si: od.si, side: 'B', asset: 'X', rule: od.label, rk: od.rk, dir: od.dir, tgt: od.t, fill: fl, price: pe, qty: q, amt: net, tax: 0, cash, sh }); if (od.s) od.s.did = 'B'; }
       }
     }
+    // 신호: 켜진 이벤트 중 마지막(우선순위 가장 높은) 것이 대기 주문이 됨. 새 신호는 아직 체결 전인 대기 주문을 대체한다(오늘 체결한 주문은 이미 끝났으므로 취소할 수 없음).
+    for (const e0 of evs) if (e0.f[i]) { const ev = e0.q ? e0.q[i] : e0, d = ev.d != null ? Math.max(1, ev.d | 0) : dflt; if (pend && pend.s) pend.s.st = 'c'; const sg = sgs ? { si: i, day: i + d, d, t: ev.t, label: ev.label, rk: ev.rk, dir: ev.dir, fill: ev.fill, st: 'p' } : null; if (sg) sgs.push(sg); pend = { day: i + d, t: ev.t, label: ev.label, si: i, rk: ev.rk, dir: ev.dir, fill: ev.fill, s: sg }; } // day >= n 이면 끝까지 체결되지 않는 대기 주문
     const vx = sh * px[i]; let vy = 0, ut = 0; for (let k = 0; k < K; k++) { const v = shy[k] * ys[k][i]; vy += v; ut += v - basy[k]; }
     const v = cash + vx + vy; pd.push(paid); eq.push(v); eqL.push(v - tx.pending() - tx.liq(vx - basis + ut)); w.push(v ? vx / v : 0);
   }

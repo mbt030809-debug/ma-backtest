@@ -413,8 +413,9 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
       ok(q.el('swResCard').style.display === '' && a.same && a.rows.length === 4 && b.same, `저장된 결과 복원: 규칙 ${k}개${hv ? ' + HV' : ''} 머리글과 본문 열 수가 같음`, [a.rows, b.rows]);
       if (k === 2 && !hv) { q.el('sk').value = 'mdd'; q.ev('resort()'); const m = q.ev('_swrows.map(r=>r.mdd)'); ok(m.every((v, i) => !i || v <= m[i - 1]) && /저장된 상위 결과 안에서만/.test(q.el('swinfo').textContent), '저장된 결과의 정렬 변경', m); }
     }
-    const bad2 = open({ M: market(), now: '2026-12-23T22:00:00Z', ls: new Map([['mabt_sweep_v1', JSON.stringify({ rows: [{ ca: 1, rules: [] }], meta: { ev: 2, rk: [1], agg: {} } })]]) });
+    const bad2 = open({ M: market(), now: '2026-12-23T22:00:00Z', ls: new Map([['mabt_sweep_v1', JSON.stringify({ rows: [{ ca: 1, rules: [] }], meta: { ev: 3, rk: [1], agg: {} } })]]) });
     ok(bad2.el('swResCard').style.display === 'none' && bad2.ev('swMeta') === null, '복원할 수 없는 결과면 결과 카드를 숨김');
+    const old = open({ M: market(), now: '2026-12-23T22:00:00Z', ls: new Map([['mabt_sweep_v1', JSON.stringify({ rows: [{ ca: 1, rules: [] }], meta: { ev: 2, rk: [1], agg: {} } })]]) }); ok(old.ev('swMeta') === null && !old.el('swt').innerHTML, '체결 순서를 고치기 전(ev:2)에 저장한 최적값 결과는 불러오지 않음');
   }
   {
     const p = fresh(); await p.ready(); p.M.slow = { SLOW: 150 };
@@ -453,8 +454,8 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     p.el('sk').value = 'mdd'; p.el('mddlim').value = '50'; p.el('cmp').value = 'SPY'; p.el('altsort').value = 'mdd'; p.el('nohold').checked = true; ok(!st(), '정렬·MDD 제한·비교 종목 변경은 경고 없음');
     for (const [id, v] of [['e', '2026-12-01'], ['altlist', 'SHY'], ['fee', '1']]) { const o = p.el(id).value; p.el(id).value = v; ok(st(), `${id} 변경은 경고`); p.el(id).value = o; } p.ev('RULES[0].n=41'); ok(st(), '규칙 변경은 경고'); p.ev('RULES[0].n=40'); ok(!st(), '되돌리면 경고 없음');
     p.ev('save()'); const q = open({ M: p.M, now: '2026-12-23T22:30:00Z', ls: p.ls, idb: p.idb }); await until(() => /복원/.test(q.el('recmsg').textContent), '방어 ETF 복원'); ok(q.ev('_altData.rows.length') === 3, '같은 날 다시 열면 결과를 복원');
-    { // 업데이트 전 형식(ev:2)이나 다른 날짜의 결과: 복원하지 않고 안내
-      const o = p.idb.get('__altlast'), idb = new Map(p.idb); idb.set('__altlast', { ...o, fp: o.fp.replace('"ev":3', '"ev":2') });
+    { // 업데이트 전 형식(ev:3)이나 다른 날짜의 결과: 복원하지 않고 안내
+      const o = p.idb.get('__altlast'), idb = new Map(p.idb); idb.set('__altlast', { ...o, fp: o.fp.replace('"ev":4', '"ev":3') });
       for (const [w, z] of [['옛 형식', { now: '2026-12-23T22:30:00Z', idb }], ['다음 날', { now: '2026-12-24T22:30:00Z', idb: p.idb }]]) { const r = open({ M: p.M, ls: p.ls, ...z }); await until(() => /불러오지 않았습니다/.test(r.el('recmsg').textContent), w + ' 안내'); ok(!r.ev('window._altData') && !r.el('err').textContent, `저장된 방어 ETF 결과(${w}): 오류 없이 안내`); }
     }
   }
