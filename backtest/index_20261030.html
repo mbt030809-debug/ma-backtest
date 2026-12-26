@@ -4,10 +4,10 @@
 <style>
 /* 색 토큰: 이익·매수·상향=--up, 손실·매도·하향=--down, 오류=--err, 체결·정상=--ok. --l1~6 차트 선, --k1~8 규칙 */
 :root{color-scheme:light dark;--bg:#f3f5f9;--card:#ffffff;--fg:#1c2230;--mut:#5a6274;--bd:#dfe3ec;--ctl:#7d8699;--ac:#1f5ae0;--onac:#ffffff;--link:#1f5ae0;--acs:#e8f0ff;--up:#c2255c;--down:#1864ab;--ok:#237a35;--err:#c92a2a;--warnfg:#8f4a00;--warnbg:#fff4e6;--warnbd:#ffd8a8;
---l1:#2b6cf6;--l2:#d9480f;--l3:#2b8a3e;--l4:#9c36b5;--l5:#b86e00;--l6:#0c8599;--k1:#9c36b5;--k2:#0b7285;--k3:#d9480f;--k4:#4263eb;--k5:#2b8a3e;--k6:#c2255c;--k7:#b86e00;--k8:#495057;--p0:#8f7bea;--p1:#0f8f86;--p2:#a84300;
+--l1:#2b6cf6;--l2:#d9480f;--l3:#2b8a3e;--l4:#9c36b5;--l5:#b86e00;--l6:#0c8599;--k1:#9c36b5;--k2:#0b7285;--k3:#d9480f;--k4:#4263eb;--k5:#2b8a3e;--k6:#c2255c;--k7:#b86e00;--k8:#495057;--p0:#d62828;--p1:#d96a00;--p2:#b59a00;--p3:#2b8a3e;--p4:#1f5ae0;
 --f1:18px;--f2:16px;--f3:14px;--f4:12px;--fk:20px;--r1:8px;--r2:12px;--tap:48px}
 @media(prefers-color-scheme:dark){:root{--bg:#10131a;--card:#1a1f2d;--fg:#e6e9f0;--mut:#a3acc0;--bd:#2c3347;--ctl:#6b7590;--ac:#6d9bff;--onac:#0b1220;--link:#8ab0ff;--acs:#1f2a44;--up:#ff7aa5;--down:#6cb6ff;--ok:#69db7c;--err:#ff8787;--warnfg:#ffc078;--warnbg:#3a2a12;--warnbd:#5c4420;
---l1:#6d9bff;--l2:#ff922b;--l3:#51cf66;--l4:#da77f2;--l5:#fcc419;--l6:#3bc9db;--k1:#da77f2;--k2:#3bc9db;--k3:#ff922b;--k4:#91a7ff;--k5:#69db7c;--k6:#faa2c1;--k7:#fcc419;--k8:#ced4da;--p0:#7f6bff;--p1:#1fb8a6;--p2:#ffe63b}}
+--l1:#6d9bff;--l2:#ff922b;--l3:#51cf66;--l4:#da77f2;--l5:#fcc419;--l6:#3bc9db;--k1:#da77f2;--k2:#3bc9db;--k3:#ff922b;--k4:#91a7ff;--k5:#69db7c;--k6:#faa2c1;--k7:#fcc419;--k8:#ced4da;--p0:#ff5a5a;--p1:#ff9f43;--p2:#ffe14d;--p3:#4cd964;--p4:#4da3ff}}
 *{box-sizing:border-box}html{scroll-padding-top:60px;scroll-padding-bottom:76px;-webkit-text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--fg);font:var(--f3)/1.5 system-ui,sans-serif}
 main{max-width:980px;margin:0 auto;padding:0 12px 40px}
 .top{display:flex;align-items:baseline;justify-content:space-between;padding:6px 2px 0}h1{font-size:var(--f3);font-weight:700;margin:0;color:var(--mut)}h2{font-size:var(--f2);font-weight:700;margin:0 0 8px}
@@ -64,7 +64,7 @@ details>summary{cursor:pointer;min-height:var(--tap);padding:12px 0}details.sub{
 th:first-child,td:first-child{text-align:left;white-space:normal;word-break:keep-all;overflow-wrap:break-word;max-width:132px;padding-left:0;position:sticky;left:0;z-index:1;background:var(--card)}.swr td,.altr td{padding-top:12px;padding-bottom:12px;cursor:pointer}
 /* 차트·범례 */
 canvas{width:100%;height:300px;display:block}canvas.hm{margin-bottom:8px;cursor:pointer}
-.lg{display:flex;flex-wrap:wrap;gap:0 14px;font-size:var(--f4);color:var(--mut)}.lg>span{padding:8px 0;line-height:20px}.lg b{color:var(--fg)}.lgi,.lgk{cursor:pointer;user-select:none}#pbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%;min-height:36px;margin:0;padding:0;border:0;background:none;color:var(--mut);font-size:var(--f4);text-align:left}#pbar[hidden]{display:none}#pbar b{color:var(--fg)}.pc{display:inline-block;width:.8em;height:.8em;border-radius:50%;margin-right:4px;vertical-align:-.05em}#pbar u{position:absolute;top:-4px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--fg);box-shadow:0 0 0 2px var(--card)}#pbar i{position:relative;flex:0 1 110px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--p0),var(--p1),var(--p2))}#pbar[aria-pressed=true]:not([hidden])+#lg .lgi[data-i="0"] i{background:linear-gradient(90deg,var(--p0),var(--p1),var(--p2))!important}#pbar[aria-pressed=false]{opacity:.45;text-decoration:line-through}.lg i{display:inline-block;width:12px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.lg{display:flex;flex-wrap:wrap;gap:0 14px;font-size:var(--f4);color:var(--mut)}.lg>span{padding:8px 0;line-height:20px}.lg b{color:var(--fg)}.lgi,.lgk{cursor:pointer;user-select:none}#pbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%;min-height:36px;margin:0;padding:0;border:0;background:none;color:var(--mut);font-size:var(--f4);text-align:left}#pbar[hidden]{display:none}#pbar b{color:var(--fg)}.pc{display:inline-block;width:.8em;height:.8em;border-radius:50%;margin-right:4px;vertical-align:-.05em}#pbar u{position:absolute;top:-4px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--fg);box-shadow:0 0 0 2px var(--card)}#pbar i{position:relative;flex:0 1 110px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--p0),var(--p1),var(--p2),var(--p3),var(--p4))}#pbar[aria-pressed=true]:not([hidden])+#lg .lgi[data-i="0"] i{background:linear-gradient(90deg,var(--p0),var(--p1),var(--p2),var(--p3),var(--p4))!important}#pbar[aria-pressed=false]{opacity:.45;text-decoration:line-through}.lg i{display:inline-block;width:12px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
 .pick{min-height:18px;margin:4px 0}#swhov.sel{position:sticky;bottom:8px;z-index:3;display:flex;align-items:center;gap:8px;background:var(--acs);border:1px solid var(--ctl);border-radius:var(--r2);padding:8px 12px;margin:8px 0;color:var(--fg)}#swhov.sel span{flex:1}#swhov button{flex:none}
 .undo{position:fixed;left:12px;right:12px;bottom:72px;z-index:9;max-width:480px;margin:0 auto;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--ctl);border-radius:var(--r2);padding:8px 12px;box-shadow:0 4px 16px rgba(0,0,0,.3)}.undo span{flex:1}
 #tabTop{scroll-margin-top:-60px}
@@ -291,7 +291,7 @@ const pxAsk=on=>{$('pxask').style.display=on?'':'none'};
 $('pxclr').onclick=()=>pxAsk(true);$('pxno').onclick=()=>pxAsk(false);
 $('pxyes').onclick=()=>{pxAsk(false);try{for(let i=localStorage.length-1;i>=0;i--){const n=localStorage.key(i);if(n&&n.startsWith(PXK))localStorage.removeItem(n)}}catch(x){}pxMem.clear();pxOld.clear();liteCover.clear();idbClear();$('pxinfo').textContent='저장된 시세를 지웠습니다'};
 addEventListener('change',save);addEventListener('click',()=>setTimeout(save,0));
-// 시세 캐시: 종목별로 2000-01-01~종료일 전체를 한 번 받아 저장(localStorage), 3일 뒤 자동 삭제. 같은 종목·기간은 API를 다시 부르지 않음
+// 시세 캐시: 종목별로 PX_FROM~종료일 전체를 한 번 받아 저장(localStorage), 3일 뒤 자동 삭제. 같은 종목·기간은 API를 다시 부르지 않음
 const pxKind={},pxOld=new Set(),kindNm=x=>pxKind[x]=='adj'?'배당 포함(수정종가)':pxKind[x]=='close'?'가격만·배당 미포함':'',kindTxt=x=>[kindNm(x),pxOld.has(x)?'⚠ 새 시세를 받지 못해 저장된 시세 사용':''].filter(Boolean).join(' · ');
 try{for(let i=localStorage.length-1;i>=0;i--){const n=localStorage.key(i);if(n&&(n.startsWith('mabt_px_v1|')||n.startsWith('mabt_px_v2|')||n.startsWith('mabt_px_v3|')))localStorage.removeItem(n)}}catch(x){}
 const PXK='mabt_px_v4|',PXTTL=3*864e5,pxMem=new Map(),pxFly=new Map();
@@ -316,7 +316,8 @@ const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()-back);const g=t.get
 function pxFresh(rt,cu,ct,upto){if(rt&&rt>=upto)return true;if(!(cu&&cu>=upto))return false;let today;try{today=nyNow().d}catch(x){today=new Date().toISOString().slice(0,10)}const age=Date.now()-(ct||0);return age>=0&&age<(upto>=today?20*6e4:6*36e5)}
 const capE=e=>{const l=lastClosed();return e<l?e:l};
 // needOpen: 시가 체결에 쓸 종목이면 true (시가 없는 압축 캐시를 쓰지 않음)
-async function load(sym,s,e,needOpen){const ce=capE(e),lc=liteCover.get(sym);if(lc&&lc.rf<=s&&(!needOpen||lc.o)&&(lc.rt>=ce||(lc.cu>=ce&&Date.now()-lc.ct<20*6e4)))return rowsFromCompact(lc,s,e);const hit=pxRead(sym),from=s<'2000-01-01'?s:'2000-01-01',cut=rows=>rows.filter(r=>r[0]>=s&&r[0]<=ce);
+const PX_FROM='1980-01-01'; /* 추가 매수 확률이 쓰는 1985년과 그 전 지표 준비 기간까지 한 번에 받는다. 이미 더 옛날부터 받아 둔 종목은 그 날부터 다시 받는다 */
+async function load(sym,s,e,needOpen){const ce=capE(e),lc=liteCover.get(sym);if(lc&&lc.rf<=s&&(!needOpen||lc.o)&&(lc.rt>=ce||(lc.cu>=ce&&Date.now()-lc.ct<20*6e4)))return rowsFromCompact(lc,s,e);const hit=pxRead(sym),from=[s,PX_FROM,hit&&hit.rf||s].sort()[0],cut=rows=>rows.filter(r=>r[0]>=s&&r[0]<=ce);
 if(hit&&hit.rf<=s&&pxFresh(hit.rt,hit.cu,hit.ct,ce)){if(hit.pt)pxKind[sym]=hit.pt;return cut(hit.rows)}
 const key=sym+'|'+from+'|'+ce;let p=pxFly.get(key);if(!p){p=(async()=>{const r=await fetch(`/api/prices?symbol=${encodeURIComponent(sym)}&start=${from}&end=${e}`);const j0=await r.json();if(j0.error)throw Error(j0.error);const j=j0.filter(x=>x[0]<=ce);const pt=r.headers.get('X-Price-Type')||'';if(pt)pxKind[sym]=pt;
 if(j.length){const now=Date.now();pxOld.delete(sym);pxWrite(sym,{t:now,ct:now,rf:from,rt:j[j.length-1][0],cu:ce,rows:j,pt});pxStat()}return j})().finally(()=>pxFly.delete(key));pxFly.set(key,p)}
@@ -387,14 +388,15 @@ function offerUndo(msg,s){clearTimeout(undoTm);undoS={...s,after:cfgKey()};$('un
 function doUndo(){const s=undoS;if(!s)return;hideUndo();const[r,a,b,n,t]=JSON.parse(s.key);RULES=r;$('alt').value=a;$('bkon').checked=b;$('bkn').value=n;$('bkt').value=t;renderRules();try{estSweep()}catch(x){}save();if(runTok!==s.tok)return userRun()}
 $('undoBtn').onclick=()=>doUndo();
 function runUi(on){runBusy=on;syncEmpty();const b=$('run');b.textContent=on?'계산 중…':'▶ 백테스트 실행';b.setAttribute('aria-busy',on?'true':'false')}
+const MID_FROM='1985-01-02';
 // 돌려주는 값 — 화면용: true 성공 / false 오류 / null 더 새로운 실행이 있어 버림. silent: 결과 객체 또는 {error}
 function run(opts){const p=runCore(opts);if(!(opts&&opts.silent))runP=p;return p}
 async function runCore(opts){const silent=!!(opts&&opts.silent),tok=silent?0:++runTok,stale=()=>!silent&&tok!==runTok;if(!silent){$('err').textContent='';$('oldRes').style.display='none';runUi(true)}try{
-const sig=$('sig').value.trim().toUpperCase(),trd=$('trd').value.trim().toUpperCase(),cmp=silent?[]:$('cmp').value.split(',').map(x=>x.trim().toUpperCase()).filter(Boolean),e=$('e').value,altIn=(opts&&opts.alt!==undefined?opts.alt:$('alt').value);const sRaw=$('s').value;let s=startVal();if(opts&&opts.commonStart&&opts.commonStart>s)s=opts.commonStart;
+const sig=$('sig').value.trim().toUpperCase(),trd=$('trd').value.trim().toUpperCase(),cmp=silent?[]:$('cmp').value.split(',').map(x=>x.trim().toUpperCase()).filter(Boolean),e=$('e').value,altIn=(opts&&opts.alt!==undefined?opts.alt:$('alt').value);const sRaw=$('s').value;let s=startVal();if(opts&&opts.commonStart&&opts.commonStart>s)s=opts.commonStart;if(opts&&opts.from)s=opts.from;
 if(!sig||!trd)throw Error('신호 종목과 매매 종목을 입력하세요');chkDates(s,e);chkInit();
 const init=Math.min(100,Math.max(0,+$('init').value||0))/100,delay=Math.max(1,Math.floor(+$('delay').value||0));
 const cashRate=(+$('cash').value||0)/100,taxRate=(+$('tax').value||0)/100,feeRate=(+$('fee').value||0)/100;
-const cf=cfgSnap(),maxN=needDays(cf.ar);
+const cf=opts&&opts.cf?{...opts.cf}:cfgSnap(),maxN=needDays(cf.ar);
 // 이평선 워밍업: 시작일 이전 데이터도 받아 시작 첫날부터 이평선이 계산되게 함
 const ext=new Date(s);ext.setDate(ext.getDate()-extDays(maxN));const xs=ext.toISOString().slice(0,10);
 let altSyms=(Array.isArray(altIn)?altIn:String(altIn).split(',')).map(x=>String(x).trim().toUpperCase()).filter(Boolean);
@@ -410,11 +412,14 @@ const skipped=cmp.filter(x=>x!=sig&&x!=trd&&dates.some(d=>!data[x].has(d))),skip
 const fidx=new Map(full.map((d,i)=>[d,i])),P=x=>dates.map(d=>data[x].get(d)),fpx=full.map(d=>data[sig].get(d)),pos=dates.map(d=>fidx.get(d));
 let cashSim=null;const evs=await buildEvs(full,fpx,pos,cf);if(stale())return null;const oo={delay,init,cashRate,tax:taxRate,fee:feeRate,ox:openArr(evs,rowsBy[trd],dates,trd),oy:alt&&evs.some(x=>x.fill==='o')?openAltArr(rowsBy,altSyms,dates):null,sigs:!silent};
 const sim=simulateTargets(dates,P(trd),alt?altP:null,evs,oo),w=sim.w;if(alt&&!silent)cashSim=simulateTargets(dates,P(trd),null,evs,oo);
+const midR=cf.ar.filter(r=>r.ty==='ma').sort((a,b)=>a.n-b.n)[0],midM=midR&&ma(fpx,midR.n),midOwn=()=>midR?{n:midR.n,from:dates[0],...midBuy(P(trd),oo.ox,w,pos.map(i=>fpx[i]/midM[i]-1),sim.list,feeRate),dist:fpx[pos.at(-1)]/midM[pos.at(-1)]-1}:null;
+if(opts&&opts.mid)return{mid:midOwn(),dates,sigN:sig,trdN:trd};
 if(silent){const st=stats(sim.eqP,dates),ath0=e=>e.map((v,i)=>i==e.length-1?v-Math.max(0,v-100)*taxRate:v),bhA=altSyms.length>1?(()=>{const bs=altSyms.map(a=>buyHold(PB(a)));return bs[0].map((_,i)=>bs.reduce((q,b)=>q+b[i],0)/bs.length)})():(altSyms.length?buyHold(PB(altSyms[0])):null);
 return{st,pnl:sim.pnl,paid:sim.paid,trades:sim.trades,from:dates[0],to:dates.at(-1),n:dates.length,dates,e:sim.eqP,bhTrd:ath0(buyHold(P(trd))),bhSig:sig!=trd?ath0(buyHold(P(sig))):null,bhAlt:bhA?ath0(bhA):null,sigN:sig,trdN:trd}}
 {const t=synTxt([trd,...cmp],dates[0]),el=$('synNote');el.style.display=t?'':'none';el.textContent=t?'⚠ '+t+'입니다. 참고용으로 보세요.':''}
-const midR=cf.ar.filter(r=>r.ty==='ma').sort((a,b)=>a.n-b.n)[0],midM=midR&&ma(fpx,midR.n);
-const ctx={mid:midR?{n:midR.n,from:dates[0],...midBuy(P(trd),oo.ox,w,pos.map(i=>fpx[i]/midM[i]-1),sim.list,feeRate),dist:fpx[pos.at(-1)]/midM[pos.at(-1)]-1}:null,syn:SYNR[trd]&&SYNR[trd].to>=dates[0]?dates.findIndex(d=>d>=SYNR[trd].real):-1,trades:sim.list,w,sigs:sim.sigs||null,now:nowInfo(fpx,evs,cf,full),lines:cf.ar.filter(r=>r.ty==='ma').map(r=>{const mv=ma(fpx,r.n);return{name:`이평${r.k} ${r.n}일선(${sig})`,c:ruleCol(r.k),e:pos.map(i=>mv[i]/fpx[pos[0]]*100)}})};
+// 추가 매수 확률은 시작일과 상관없이 받을 수 있는 가장 옛 시세부터 모은 사례로 구한다(날마다 그 전에 끝난 거래만 씀). 못 받으면 이 기간의 사례만 쓴다
+let mid=null;if(midR){if(s>MID_FROM)try{const h=await run({silent:true,mid:true,from:MID_FROM,alt:'',cf:{ar:cf.ar,b:cf.b,w0:cf.w0}});if(h&&h.mid&&h.sigN===sig&&h.trdN===trd){const m=new Map(h.dates.map((d,i)=>[d,h.mid.p[i]]));mid={...h.mid,p:dates.map((d,i)=>w[i]>.01&&m.has(d)?m.get(d):NaN),now:w.at(-1)>.01?(h.mid.dist>0?1:0):null}}}catch(x){}if(stale())return null;mid=mid||midOwn()}
+const ctx={mid,syn:SYNR[trd]&&SYNR[trd].to>=dates[0]?dates.findIndex(d=>d>=SYNR[trd].real):-1,trades:sim.list,w,sigs:sim.sigs||null,now:nowInfo(fpx,evs,cf,full),lines:cf.ar.filter(r=>r.ty==='ma').map(r=>{const mv=ma(fpx,r.n);return{name:`이평${r.k} ${r.n}일선(${sig})`,c:ruleCol(r.k),e:pos.map(i=>mv[i]/fpx[pos[0]]*100)}})};
 // 보유 비교는 그 시점에 팔았다고 가정한 세후 가치(수익의 세율만큼 차감, 손실은 그대로)
 const ath=e=>e.map((v,i)=>i==e.length-1?v-Math.max(0,v-100)*taxRate:v),sfx=taxRate>0?' (세후)':'';
 const out=[{name:`전략(${sig} 신호→${trd}${alt?' · 방어 '+alt:''})${sfx}`,e:sim.eqP},...(cashSim?[{name:`전략(${sig} 신호→${trd} · 현금)${sfx}`,e:cashSim.eqP}]:[]),{name:`${trd} 단순보유${sfx}`,e:ath(buyHold(P(trd)))},...(alt?[{name:`${altSyms.length>1?'방어 바구니('+alt+')':alt} 단순보유${sfx}`,e:ath(altSyms.length>1?(()=>{const bs=altSyms.map(a=>buyHold(PB(a)));return bs[0].map((_,i)=>bs.reduce((q,b)=>q+b[i],0)/bs.length)})():buyHold(PB(altSyms[0])))}]:[]),...[...new Set([sig,...cmp])].filter(x=>x!=trd&&!altSyms.includes(x)).map(x=>({name:`${x} 단순보유${sfx}`,e:ath(buyHold(P(x)))}))];
@@ -469,14 +474,14 @@ function sigLegend(trades){const seen=new Map();(trades||[]).forEach(t=>{if(sigI
 function maLegend(ctx){return((ctx&&ctx.lines)||[]).map(o=>`<span class="lgk" data-k="ma:${o.name}" style="${HID['ma:'+o.name]?NOL:''}" title="눌러서 이평선 켜기/끄기"><i style="${swBg(o.c,1)}"></i>${o.name}</span>`)}
 // 0 이하 값(미납 세금 등)은 로그로 그릴 수 없으므로 그런 선이 보이면 선형 축을 쓰고 안내한다
 const logOk=ser=>!ser.some(o=>o.e.some(v=>v<=0)),noLogMsg=(g,L,T)=>{if($('log').checked)g.fillText('0 이하 값이 있어 선형 축으로 표시',L+6,T+12)};
-// 전략 선의 색: 추가 매수 이익 확률 30% 이하 → 60% → 90% 이상. 24단계로 나눠 같은 색끼리 이어 그린다
-const PSTEP=24,hexRgb=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16)),pStep=p=>Math.round(Math.min(1,Math.max(0,(p-.3)/.6))*PSTEP),pColor=(k,C)=>{const t=k/PSTEP*2,a=hexRgb(C(t<1?'--p0':'--p1')),b=hexRgb(C(t<1?'--p1':'--p2')),u=t<1?t:t-1;return`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*u)).join()})`};
+// 전략 선의 색: 추가 매수 이익 확률 30% 이하 빨강 → 45% 주황 → 60% 노랑 → 75% 초록 → 90% 이상 파랑. 24단계로 나눠 같은 색끼리 이어 그린다
+const PSTEP=24,hexRgb=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16)),pStep=p=>Math.round(Math.min(1,Math.max(0,(p-.3)/.6))*PSTEP),pColor=(k,C)=>{const t=k/PSTEP*4,j=Math.min(3,Math.floor(t)),a=hexRgb(C('--p'+j)),b=hexRgb(C('--p'+(j+1))),u=t-j;return`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*u)).join()})`};
 const probOn=ctx=>!!(ctx&&ctx.mid&&!HID.prob&&ctx.mid.p.some(v=>v>=0));
 const pChip=p=>{try{return`<i class="pc" style="background:${p>=0?pColor(pStep(p),inks()):'var(--mut)'}"></i>`}catch(x){return''}};
-// 선분(i-1→i)마다 색 단계를 정한다: 쉬는 때 -1, 사례가 적어 확률이 없으면 -2(흐린 원래 색)
+// 선분(i-1→i)마다 색 단계를 정한다: 쉬는 때 -1, 사례가 적어 확률이 없으면 -2(가는 선)
 const probSteps=ctx=>ctx.mid.p.map((p,i)=>p>=0?pStep(p):ctx.w[i]>.01?-2:-1);
-function probLine(g,ctx,e,X,Y,C,own){const st=probSteps(ctx),n=e.length;let i=1;while(i<n){const k=st[i];let j=i;while(j+1<n&&st[j+1]===k)j++;g.strokeStyle=k>=0?pColor(k,C):k===-1?C('--mut'):own;g.globalAlpha=k===-2?.5:1;g.lineWidth=k===-2?1.6:3;g.beginPath();g.moveTo(X(i-1),Y(e[i-1]));for(let q=i;q<=j;q++)g.lineTo(X(q),Y(e[q]));g.stroke();i=j+1}}
-function pbarSync(ctx,redraw){const b=$('pbar');b.hidden=!(ctx&&ctx.mid&&ctx.mid.p.some(v=>v>=0));b.setAttribute('aria-pressed',String(!HID.prob));if(!b.hidden){const m=ctx.mid,p=m.p.at(-1),ok=p>=0;b.innerHTML=`<b>지금 ${pChip(p)}${ok?Math.round(p*100)+'%':m.now==null?'쉬는 때':'사례 부족'}</b> <span>30%</span><i>${ok?`<u style="left:${(pStep(p)/PSTEP*100).toFixed(0)}%"></u>`:''}</i><span>90%</span><span style="flex-basis:100%">추가 매수 이익 확률 · 그날까지의 자료로만 계산 · 회색 쉬는 때 · 흐린 선 사례 부족</span>`}b.onclick=()=>{if(HID.prob)delete HID.prob;else HID.prob=1;saveHid();pbarSync(ctx,redraw);redraw()}}
+function probLine(g,ctx,e,X,Y,C){const st=probSteps(ctx),n=e.length;let i=1;while(i<n){const k=st[i];let j=i;while(j+1<n&&st[j+1]===k)j++;g.strokeStyle=k>=0?pColor(k,C):k===-1?C('--mut'):C('--fg');g.globalAlpha=k===-2?.45:1;g.lineWidth=k===-2?1.2:3;g.beginPath();g.moveTo(X(i-1),Y(e[i-1]));for(let q=i;q<=j;q++)g.lineTo(X(q),Y(e[q]));g.stroke();i=j+1}}
+function pbarSync(ctx,redraw){const b=$('pbar');b.hidden=!(ctx&&ctx.mid&&ctx.mid.p.some(v=>v>=0));b.setAttribute('aria-pressed',String(!HID.prob));if(!b.hidden){const m=ctx.mid,p=m.p.at(-1),ok=p>=0;b.innerHTML=`<b>지금 ${pChip(p)}${ok?Math.round(p*100)+'%':m.now==null?'쉬는 때':'사례 부족'}</b> <span>30%</span><i>${ok?`<u style="left:${(pStep(p)/PSTEP*100).toFixed(0)}%"></u>`:''}</i><span>90%</span><span style="flex-basis:100%">추가 매수 이익 확률 · 그날까지의 자료로만 계산 · 회색 쉬는 때 · 가는 선은 사례 부족</span>`}b.onclick=()=>{if(HID.prob)delete HID.prob;else HID.prob=1;saveHid();pbarSync(ctx,redraw);redraw()}}
 function draw(out,dates,ctx){const mls=((ctx&&ctx.lines)||[]).filter(o=>!HID['ma:'+o.name]),c=$('cv'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;c.width=W*dpr;c.height=H*dpr;const g=c.getContext('2d');g.scale(dpr,dpr);
 const vis=out.filter(o=>!o.hidden),pos=logOk(vis.length?vis:out),lg=$('log').checked&&pos,f=v=>lg?Math.log(v):v,L=50,B=22,T=8,R=8,n=dates.length,V=vw('cv',n),i0=Math.max(0,Math.floor(V.a)),i1=Math.min(n-1,Math.ceil(V.b)),all2=[...(vis.length?vis:out).flatMap(o=>o.e.slice(i0,i1+1)),...mls.flatMap(o=>o.e.slice(i0,i1+1))].filter(Number.isFinite).map(f),[lo,hi]=extent(all2);
 const X=i=>L+(i-V.a)/((V.b-V.a)||1)*(W-L-R),Y=v=>T+(1-(f(v)-lo)/(hi-lo||1))*(H-T-B),C=inks();g.font='11px system-ui';g.fillStyle=C('--fg');g.strokeStyle=C('--bd');
@@ -484,7 +489,7 @@ const X=i=>L+(i-V.a)/((V.b-V.a)||1)*(W-L-R),Y=v=>T+(1-(f(v)-lo)/(hi-lo||1))*(H-T
 g.save();g.beginPath();g.rect(L,T,W-L-R,H-T-B);g.clip();if(ctx&&!out[0].hidden){let i=0;while(i<n){const h=ctx.w[i]>0.1;let j=i;while(j+1<n&&(ctx.w[j+1]>0.1)==h)j++;g.globalAlpha=.1;g.fillStyle=C(h?'--up':'--mut');g.fillRect(X(i),T,X(Math.min(j+1,n-1))-X(i),H-T-B);i=j+1}}g.restore();g.fillStyle=C('--fg');
 for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,y=T+(1-k/4)*(H-T-B);g.beginPath();g.moveTo(L,y);g.lineTo(W-R,y);g.stroke();g.fillText(axNum(lg?Math.exp(v):v),4,y+4)}
 axisLabels(g,dates,X,V,L,W,R,H);if(!pos)noLogMsg(g,L,T);
-g.save();g.beginPath();g.rect(L,T,W-L-R,H-T-B);g.clip();[...out.slice(1),out[0]].forEach(o=>{if(o.hidden)return;const me=o===out[0];g.globalAlpha=me?1:probOn(ctx)?.35:.6;g.strokeStyle=C(o.c);g.lineWidth=me?2.4:1.2;if(me&&probOn(ctx)){g.lineJoin='round';probLine(g,ctx,o.e,X,Y,C,C(o.c));return}g.beginPath();o.e.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.stroke()});g.globalAlpha=1;
+g.save();g.beginPath();g.rect(L,T,W-L-R,H-T-B);g.clip();[...out.slice(1),out[0]].forEach(o=>{if(o.hidden)return;const me=o===out[0];g.globalAlpha=me?1:probOn(ctx)?.35:.6;g.strokeStyle=C(o.c);g.lineWidth=me?2.4:1.2;if(me&&probOn(ctx)){g.lineJoin='round';probLine(g,ctx,o.e,X,Y,C);return}g.beginPath();o.e.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.stroke()});g.globalAlpha=1;
 // 이평선(신호 종목 가격 기준, 시작=100): 점선
 if(ctx&&ctx.syn>0){const x=X(ctx.syn);if(x>L&&x<W-R){g.setLineDash([2,3]);g.beginPath();g.moveTo(x,T);g.lineTo(x,H-B);g.stroke();g.textAlign='right';g.fillText('추정 ◀',x-3,T+24);g.textAlign='left';g.fillText('▶ 실제',x+3,T+24)}}
 g.setLineDash([5,3]);mls.forEach(o=>{g.strokeStyle=C(o.c);g.lineWidth=1.3;g.beginPath();let st0=false;o.e.forEach((v,i)=>{if(!(v>0))return;st0?g.lineTo(X(i),Y(v)):(g.moveTo(X(i),Y(v)),st0=true)});g.stroke()});g.setLineDash([]);

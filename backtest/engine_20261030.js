@@ -196,21 +196,22 @@ function voteNow(px, tr) {
 // ---- 중간 추가 매수 확률 ----
 // 보유 구간(w > 0)마다 가격이 이평선 위(1)/아래(0)로 처음 나타난 날에 추가로 샀다고 보고, 그 구간이 끝날 때(실제 매도 체결) 이익이었는지 센다.
 // 그날 종가를 보고 다음 거래일 시가(ox 가 없으면 종가)에 사고 수수료를 양쪽에 낸다. 한 보유 구간은 상태마다 한 번만 센다. 아직 끝나지 않은 구간과 다음 날 바로 파는 날은 뺀다.
-// dist = 이평선과의 거리(종가 ÷ 이평 − 1). p = 날마다의 이익 확률: 거리가 비슷했던(±2%p) 첫날에 산 결과를 보유 구간마다 1표로 세고 ±2%p 로 고르게 한다. 미래를 보지 않는다: 그날 전에 이미 매도까지 끝난 보유 구간만 쓴다.
+// dist = 이평선과의 거리(종가 ÷ 이평 − 1). p = 날마다의 이익 확률: 거리가 비슷했던(±2%p) 첫날에 산 결과를 보유 구간마다 1표로 세고 ±2%p 로 고르게 한다. 이평선 위와 아래의 사례는 섞지 않는다.
+// 사례가 적을 때 0%·100% 로 치우치지 않게 (이익 + 1) ÷ (사례 + 2) 로 계산한다. 미래를 보지 않는다: 그날 전에 이미 매도까지 끝난 보유 구간만 쓴다.
 // 표가 MID_MIN 개보다 적은 거리는 이평선 같은 쪽에서 가장 가까운 거리의 값을 쓰고, 그것도 없으면(사례 부족) NaN. 쉬는 날도 NaN.
 // 결과: { now: 지금 상태(보유 중이 아니면 null), s: [아래, 위] = { n, win, avg 평균 수익, worst 가장 나쁜 결과, dip 도중 최저 }, p }
-const MID_MIN = 10;
+const MID_MIN = 3;
 function midBuy(px, ox, w, dist, list, fee) {
-  const above = dist.map(d => d > 0 ? 1 : 0), G = 0.005, H = 4, lo = -60, cells = Array.from({ length: 181 }, () => [0, 0]); // 칸: -30%~+60%, 0.5%p 간격
+  const above = dist.map(d => d > 0 ? 1 : 0), G = 0.005, H = 4, lo = -60, cellOf = i => { const c = Math.round(dist[i] / G) - lo; return above[i] ? Math.min(180, Math.max(-lo, c)) : Math.max(0, Math.min(-lo - 1, c)); }, same = (j, k) => (j >= -lo) === (k >= -lo), cells = Array.from({ length: 181 }, () => [0, 0]); // 칸: -30%~+60%, 0.5%p 간격
   const n = px.length, held = i => w[i] > 0.01, s = [0, 1].map(() => ({ n: 0, win: 0, avg: 0, worst: 0, dip: 0 })), out = {};
   for (const t of list) if (t.side === 'S' && t.asset === 'X' && t.rule !== '세금 납부용 매도') out[t.i] = t.price;
   const p = Array(n).fill(NaN);
   const mark = (a, x) => { // 지금까지 모은 표로 a~x-1 날의 확률을 정한다
-    const curve = cells.map((v, k) => { if (v[0] < MID_MIN) return NaN; let a = 0, b = 0; for (let j = Math.max(0, k - H); j <= Math.min(180, k + H); j++) if (cells[j][0] >= MID_MIN) { const u = H + 1 - Math.abs(j - k); a += u * cells[j][1] / cells[j][0]; b += u; } return a / b; });
+    const curve = cells.map((v, k) => { if (v[0] < MID_MIN) return NaN; let a = 0, b = 0; for (let j = Math.max(0, k - H); j <= Math.min(180, k + H); j++) if (same(j, k) && cells[j][0] >= MID_MIN) { const u = H + 1 - Math.abs(j - k); a += u * (cells[j][1] + 1) / (cells[j][0] + 2); b += u; } return a / b; });
     for (let i = a; i < x; i++) {
       if (!Number.isFinite(dist[i])) continue;
-      const c = Math.min(180, Math.max(0, Math.round(dist[i] / G) - lo)), up = above[i]; let v = curve[c];
-      for (let t = 1; !(v >= 0) && t <= 180; t++) for (const k of [c - t, c + t]) if (!(v >= 0) && k >= 0 && k <= 180 && (up ? k > -lo : k < -lo)) v = curve[k];
+      const c = cellOf(i); let v = curve[c];
+      for (let t = 1; !(v >= 0) && t <= 180; t++) for (const k of [c - t, c + t]) if (!(v >= 0) && k >= 0 && k <= 180 && same(k, c)) v = curve[k];
       p[i] = v;
     }
   };
@@ -229,8 +230,8 @@ function midBuy(px, ox, w, dist, list, fee) {
       const seen = {};
       for (let j = a; j < x - 1; j++) {
         if (!Number.isFinite(dist[j])) continue;
-        const c = Math.round(dist[j] / G) - lo; let r = null;
-        for (let k = Math.max(0, c - H); k <= Math.min(180, c + H); k++) if (!seen[k]) {
+        const c = cellOf(j); let r = null;
+        for (let k = Math.max(0, c - H); k <= Math.min(180, c + H); k++) if (same(k, c) && !seen[k]) {
           seen[k] = 1; if (r == null) { const buy = ox && ox[j + 1] > 0 ? ox[j + 1] : px[j + 1]; r = (out[x] || px[x]) / buy * (1 - fee) ** 2 - 1; }
           cells[k][0]++; if (r > 0) cells[k][1]++;
         }
