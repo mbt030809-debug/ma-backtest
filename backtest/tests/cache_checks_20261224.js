@@ -331,6 +331,11 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     await go("RULES[0].n='300'"); await p.ev('run()'); ok(p.ev('_last[1][0]') === v() && v() === nd(300), '실행 결과의 첫날 = 미리 바뀐 시작일', [v(), p.ev('_last[1][0]')]);
   }
 
+  {
+    const p = fresh({ settings: { sig: '^NDX', trd: 'TQQQ', cmp: '', s: '2010-06-01' } }), o = p.M.rows; p.M.first.TQQQ = '2010-02-11'; p.M.rows = (s, a, b) => s === '^NDX' && a < '2009-01-01' ? [['2000-01-03', 100, 100], ...o(s, a, b)] : o(s, a, b);
+    await p.ready(); await p.ev('updAvail()'); const t = p.el('symavail').innerHTML; ok(/\^NDX<\/b> 2000년 이전~/.test(t) && /TQQQ<\/b> 2010-02-11~/.test(t), '2000년 전부터 있는 시세는 "2000년 이전"으로 표시', t);
+  }
+
   console.log('4-11) 상장 전 추정 스위치에 따라 시작일 기준이 바뀜');
   for (const sig of ['^NDX', 'TQQQ']) {
     const p = fresh({ settings: { sig, trd: 'TQQQ', cmp: '', s: '2009-06-01', synon: true, rules: [{ on: true, n: 300, up: '100', dn: '0' }] } }); p.M.first.TQQQ = '2012-02-13'; const o = p.M.rows; p.M.rows = (s, a, b) => s === '^IRX' ? o(s, a, b).map(r => [r[0], 3, 3]) : o(s, a, b);
