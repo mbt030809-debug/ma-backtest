@@ -193,37 +193,31 @@ function voteNow(px, tr) {
   const l = px.length - 1, v = voteSeries(px)[l], hold = v >= 0.5, dist = l >= 159 ? px[l] / ma(px, 160)[l] - 1 : NaN, z = tr && v >= 0 ? dist / atrSeries(px, tr, 20)[l] : NaN;
   return { v, hold, dist, z, p: Number.isFinite(z) ? (hold ? FLIP.hold : FLIP.cash)[FLIP.e.filter(x => z >= x).length] : NaN };
 }
-// ---- 매수 시 이득 확률 ----
-// 그날 종가를 보고 다음 거래일(종가)에 매매 종목을 사서 h 거래일 들고 있으면 이득일 확률. 매매 규칙(매도 신호)과는 상관없다.
-// px = 매매 종목 가격, dist = 신호 종목이 가장 긴 이평선보다 얼마나 비싼지(종가 ÷ 이평 − 1).
-// 비슷한 거리(1%p 칸, 가까울수록 크게 셈)에서 산 과거 결과를 모으고, 사례가 적을수록 평소 비율 쪽으로 당긴다.
-// 같은 날의 표에서는 싸게 살수록 확률이 낮아지지 않게 맞춘다(단조 회귀: 순서가 뒤집힌 이웃 칸은 합쳐 평균). 자료가 그 순서를 뒷받침하지 않으면 평평해진다.
-// 미래를 보지 않는다: 어떤 날의 확률에는 그날까지 h 일이 다 지난 사례만 쓴다. 사례가 BUY_MIN 개보다 적은 맨 처음은 NaN.
-// 결과: { p 날마다의 확률, base 평소 비율, n 사례 수(날), curve 마지막 날의 표(칸 k = 거리 (k-60)%) }
-const BUY_H = 504, BUY_MIN = 500;
-function buyProb(px, dist, h) {
-  h = h || BUY_H;
-  const n = px.length, H = 15, NC = 140, cn = Array(NC + 1).fill(0), cw = Array(NC + 1).fill(0), p = Array(n).fill(NaN), W = 2 * h;
-  const K = Array.from({ length: 2 * H + 1 }, (_, k) => Math.exp(-((k - H) ** 2) / 50)), pos = v => Math.max(0, Math.min(NC, v * 100 + 60)); // 칸: -60%~+80%
-  let a = 0, b = 0, base = NaN, curve = null;
-  for (let i = 0; i < n; i++) {
-    const j = i - h - 1; // j 날에 정해 j+1 날에 산 결과가 오늘 정해진다
-    if (j >= 0) { const win = px[i] > px[j + 1] ? 1 : 0; a++; b += win; if (Number.isFinite(dist[j])) { const c = Math.round(pos(dist[j])); cn[c]++; cw[c] += win; } }
-    if (a < BUY_MIN) continue;
-    base = (b + 2 * h) / (a + 4 * h);
-    const S = []; // [확률, 무게, 칸 수]
-    for (let c = 0; c <= NC; c++) {
-      let u = 0, z = 0;
-      for (let k = Math.max(-H, -c); k <= H && c + k <= NC; k++) { u += K[k + H] * cw[c + k]; z += K[k + H] * cn[c + k]; }
-      let q = [(u + W * base) / (z + W), z + 1, 1];
-      while (S.length && S[S.length - 1][0] < q[0]) { const r = S.pop(), t = r[1] + q[1]; q = [(r[0] * r[1] + q[0] * q[1]) / t, t, r[2] + q[2]]; }
-      S.push(q);
+// ---- 매수 점수 ----
+// 신호 종목이 최근 고점(3개월, 1년)보다 얼마나 내렸는지를 '그날까지의 모든 날'과 비교한 순위(0~1). 0 = 신고가, 0.9 = 과거 날의 90%보다 많이 내림.
+// 두 고점의 순위를 평균한다. 그날까지의 종가만 쓰므로 미래를 보지 않는다. 결과의 이익·손실은 점수에 들어가지 않는다. 비교할 날이 SCORE_MIN 개보다 적으면 NaN.
+const SCORE_K = [63, 252], SCORE_MIN = 250;
+function buyScore(fp) {
+  const n = fp.length, out = Array(n).fill(0);
+  for (const k of SCORE_K) {
+    const q = [], a = []; // q: 최근 k 일 고점의 후보(값이 줄어드는 순서), a: 지금까지의 하락폭(정렬)
+    for (let i = 0; i < n; i++) {
+      while (q.length && fp[q[q.length - 1]] <= fp[i]) q.pop();
+      q.push(i); if (q[0] <= i - k) q.shift();
+      if (i < k - 1) { out[i] = NaN; continue; }
+      const d = fp[i] / fp[q[0]] - 1; let l = 0, h = a.length;
+      while (l < h) { const m = l + h >> 1; if (a[m] <= d) l = m + 1; else h = m; }
+      out[i] += a.length >= SCORE_MIN ? (a.length - l) / a.length / SCORE_K.length : NaN;
+      a.splice(l, 0, d);
     }
-    curve = []; for (const q of S) for (let k = 0; k < q[2]; k++) curve.push(q[0]);
-    if (!Number.isFinite(dist[i])) { p[i] = base; continue; }
-    const x = pos(dist[i]), f = Math.floor(x), g = Math.min(NC, f + 1); p[i] = curve[f] + (curve[g] - curve[f]) * (x - f);
   }
-  return { p, base, n: a, curve };
+  return out;
+}
+// 점수가 v 와 비슷했던(±0.1) 날의 다음 거래일에 매매 종목(px)을 사서 h 일(1년) 들고 있었을 때 이익이었던 비율. all = 아무 날에나 샀을 때. 마지막 날에 보여 주는 값이다
+function scoreWin(px, score, v, h) {
+  h = h || 252; let n = 0, win = 0, N = 0, W = 0;
+  for (let i = 0; i + h + 1 < px.length; i++) { if (!(score[i] >= 0)) continue; const y = px[i + h + 1] > px[i + 1] ? 1 : 0; N++; W += y; if (Math.abs(score[i] - v) <= 0.1) { n++; win += y; } }
+  return { n, win: n ? win / n : NaN, all: N ? W / N : NaN };
 }
 // r = { ty:'ma'|'roc'|'hv'|'vote', n, th } (vote 는 n = VOTE_N 고정, th 안 씀)
 const ruleFlags = (px, r) => r.ty === 'vote' ? levelFlags(voteSeries(px), 0.5 - 1e-9) : r.ty === 'roc' ? levelFlags(rocSeries(px, r.n), 0) : r.ty === 'hv' ? levelFlags(hvSeries(px, r.n), r.th) : crossFlags(px, r.n);
@@ -338,4 +332,4 @@ function statsLite(e, yrs) {
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
-if (typeof module !== 'undefined') module.exports = { buyProb, voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
+if (typeof module !== 'undefined') module.exports = { buyScore, scoreWin, voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
