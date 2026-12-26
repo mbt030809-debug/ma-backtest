@@ -4,18 +4,27 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
 const BASE = process.env.BASE || 'http://localhost:8190', OUT = process.env.OUT || 'shots';
 const SET = { sig: '^NDX', trd: 'TQQQ', cmp: 'TQQQ', s: '2003-08-01', init: '100', cash: '0', delay: '1', tax: '22', fee: '0.08', alt: 'IEF', bkon: true, bky: 'atr', bkn: '160', bkt: '3.3', bkd: '1', hvon: false, pkon: false,
   rules: JSON.stringify([{ on: true, ty: 'ma', n: '180', up: '100', dn: '0', du: '2', dd: '1' }, { on: true, ty: 'ma', n: '455', up: '100', dn: '', du: '1', dd: '1' }]) };
+// 시세(모의: 2000년부터)가 이평 600일보다 짧은 시작일
+const LATE = { s: '2001-01-02', alt: '', rules: JSON.stringify([{ on: true, ty: 'ma', n: '600', up: '100', dn: '0', du: '1', dd: '1' }]) };
 (async () => {
   fs.mkdirSync(OUT, { recursive: true }); const br = await chromium.launch(); let bad = 0;
-  for (const [name, width, colorScheme, all] of [['475-dark', 475, 'dark'], ['360-dark', 360, 'dark'], ['475-light', 475, 'light'], ['475-open', 475, 'dark', 1]]) {
+  for (const [name, width, colorScheme, all, more] of [['475-dark', 475, 'dark'], ['360-dark', 360, 'dark'], ['475-light', 475, 'light'], ['475-open', 475, 'dark', 1], ['475-late', 475, 'dark', 0, LATE]]) {
     const cx = await br.newContext({ viewport: { width, height: 751 }, deviceScaleFactor: 1.5, colorScheme, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }), p = await cx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
-    await p.addInitScript(s => { if (!localStorage.getItem('mabt_settings_v1')) localStorage.setItem('mabt_settings_v1', s); }, JSON.stringify(SET));
+    await p.addInitScript(s => { if (!localStorage.getItem('mabt_settings_v1')) localStorage.setItem('mabt_settings_v1', s); }, JSON.stringify({ ...SET, ...more }));
+    // 모의 서버는 요청한 날부터 시세를 주므로, 실제처럼 첫 날짜를 정해 준다
+    if (more) await p.route('**/api/prices*', async r => { const q = new URL(r.request().url()).searchParams, res = await r.fetch(), b = await res.json(), f = q.get('symbol') === 'TQQQ' ? '2010-02-11' : '2000-01-03'; await r.fulfill({ response: res, json: Array.isArray(b) ? b.filter(x => x[0] >= f) : b }); });
     await p.goto(BASE); await p.waitForFunction(() => window._last, null, { polling: 300, timeout: 40000 }); await p.waitForTimeout(700);
     await p.addStyleTag({ content: '.runbar{position:static!important}.tabs{position:static!important}' });
     if (all) { await p.evaluate(() => { for (const i of ['hvon', 'pkon']) { document.getElementById(i).checked = true; } save(); document.querySelectorAll('#cfgBox details,#resSec details').forEach(d => d.open = true); document.querySelectorAll('#rulesBox [data-x]').forEach(b => b.click()); }); await p.waitForTimeout(400); }
-    const m = await p.evaluate(() => { const v = e => e.offsetParent !== null, h = i => Math.round(document.getElementById(i).getBoundingClientRect().height); return { 가로넘침: document.documentElement.scrollWidth - innerWidth, 설정창: h('cfgBox'), 결과: h('resSec'), 규칙첫줄: [...document.querySelectorAll('#rulesBox .r1')].map(e => Math.round(e.getBoundingClientRect().height)), 잘린글자: [...document.querySelectorAll('#cfgBox .f>span,#cfgBox b,#cfgBox small,.nw>span,.kpi b,#state b,.tabs button')].filter(e => v(e) && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.slice(0, 24)) }; });
+    const m = await p.evaluate(() => { const v = e => e.offsetParent !== null, h = i => Math.round(document.getElementById(i).getBoundingClientRect().height); return { 가로넘침: document.documentElement.scrollWidth - innerWidth, 설정창: h('cfgBox'), 결과: h('resSec'), 시작일: document.getElementById('s').value, 안내: document.getElementById('sNote').textContent, 첫날: window._last[1][0], 규칙첫줄: [...document.querySelectorAll('#rulesBox .r1')].map(e => Math.round(e.getBoundingClientRect().height)), 잘린글자: [...document.querySelectorAll('#cfgBox .f>span,#cfgBox b,#cfgBox small,.nw>span,.kpi b,#state b,.tabs button')].filter(e => v(e) && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.slice(0, 24)) }; });
     console.log(name, JSON.stringify(m), errs.length ? 'JS 오류 ' + errs.slice(0, 3) : ''); if (errs.length || m.가로넘침 > 0) bad++;
     await p.locator('#cfgBox').screenshot({ path: path.join(OUT, name + '-settings.png') }); await p.locator('#resSec').screenshot({ path: path.join(OUT, name + '-result.png') });
     if (name === '475-dark') { await p.evaluate(() => document.getElementById('tabTop').scrollIntoView()); await p.screenshot({ path: path.join(OUT, name + '-screen.png') }); }
+    if (more) { // 스위치를 누르기만 해도 시작일이 바뀌는지
+      const v = () => p.evaluate(() => [document.getElementById('s').value, window._last[1][0], document.getElementById('sNote').textContent]), flip = async () => { await p.evaluate(() => { document.querySelector('#cfgBox .more').open = true; window._last = null; }); await p.click('#synon'); await p.waitForFunction(() => window._last, null, { polling: 200, timeout: 30000 }); await p.waitForTimeout(500); return v(); };
+      const on = await v(), off = await flip(); await p.locator('#cfgBox').screenshot({ path: path.join(OUT, name + '-off.png') }); const on2 = await flip(); console.log('추정 켬', on, '\n추정 끔', off, '\n다시 켬', on2);
+      if (!(on[0] === on[1] && on[0] > '2002' && on[0] < '2003' && off[0] === '2010-02-11' && off[1] === off[0] && on2[0] === on[0])) { bad++; console.log('✗ 시작일 기준'); }
+    }
     await cx.close();
   }
   await br.close(); process.exit(bad ? 1 : 0);

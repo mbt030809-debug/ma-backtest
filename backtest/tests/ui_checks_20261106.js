@@ -58,7 +58,7 @@ const wf=(p,fn,t=120000)=>p.waitForFunction(fn,null,{polling:500,timeout:t});
  console.log('E) 이평 워밍업 시작일 보정(2012-06 상장·360일선 → 상장 후 360번째 거래일)');
  {const p=await mkPage(()=>{const of=window.fetch;window.fetch=async(u,...a)=>{const m=/symbol=(LISTED)&start=([^&]+)&end=([^&]+)/.exec(String(u));if(!m)return of(u,...a);const[,,s,e]=m,rows=[];let d=new Date(Math.max(+new Date(s),+new Date('2012-06-01'))),x=100,i=0;const end=new Date(e);for(;d<=end;d.setUTCDate(d.getUTCDate()+1))if(d.getUTCDay()%6){i++;x*=1+Math.sin(i/9)*.01+.0004;rows.push([d.toISOString().slice(0,10),x])}return{json:async()=>rows,headers:{get:()=>'adj'}}}});
   await p.fill('#sig','LISTED');await p.fill('#trd','LISTED');await p.fill('#cmp','');await p.fill('#s','2012-01-02');await p.fill('#e','2016-01-04');await SR(p,[{n:360,up:'100',dn:'0'},{n:100,up:'100',dn:''}]);await p.fill('#alt','');await p.click('#run');await wf(p,()=>window._last,30000);await p.waitForTimeout(800);
-  const st=await p.evaluate(()=>window._last[1][0]);const exp=await p.evaluate(async()=>(await (await fetch('/api/prices?symbol=LISTED&start=2012-01-02&end=2016-01-04')).json())[359][0]);ok(st===exp,'시작일='+exp,st);await p.close()}
+  const st=await p.evaluate(()=>window._last[1][0]);const exp=await p.evaluate(async()=>(await (await fetch('/api/prices?symbol=LISTED&start=2012-01-02&end=2016-01-04')).json())[359][0]);ok(st===exp,'시작일='+exp,st);const fv=await p.evaluate(()=>[document.getElementById('s').value,document.getElementById('sNote').textContent]);ok(fv[0]===exp&&/360일치/.test(fv[1]),'시작일 칸도 '+exp+' 로 바뀌고 이유를 안내',fv);await p.close()}
  }
  if(SEC('F')){
  console.log('F) HV 비중조절 — 일반 실행 = 스윕 = 스캔, 지표 교체(이평선·ROC·HV)');

@@ -299,6 +299,34 @@ const PART = process.env.PART || ''; // PART=1: 1~8 절만, PART=2: 9 절부터�
     const a = fresh({ android: true, settings: { rules: RB, ...A, bkd: '3' } }); await a.ready(); a.el('alOn').checked = true; a.sent.length = 0; a.ev('alPush(true)'); ok(JSON.parse(a.sent.at(-1)).bk.d === 3 && a.el('bkd').value === '3', '알림 설정에 탈출 지연');
   }
 
+  console.log('4-10) 시세가 모자라면 시작일 칸을 첫 시세 + 지표 기간으로 맞춤');
+  {
+    const R = n => [{ on: true, n, up: '100', dn: '0' }], mk = (o = {}) => { const p = fresh({ settings: { rules: R(300), ...o.settings }, ...o.open }); p.M.first.QQQ = '2013-06-03'; return p; };
+    const p = mk(); const s0 = p.el('s').value, fp0 = p.ev('baseFp()'), af0 = p.ev('altFp()'); await p.ready(); await p.ev('run()');
+    const exp = p.M.rows('QQQ', '2013-06-03', '2026-12-22')[299][0], v = () => p.el('s').value, D0 = () => p.ev('_last[1][0]'), note = () => p.el('sNote').textContent;
+    ok(s0 < exp && v() === exp && D0() === exp, '시작일 칸 = 실제 시작일 = 300번째 시세 날짜', [s0, v(), D0(), exp]);
+    ok(note().includes('2013-06-03부터라 300일치') && note().includes('고른 날짜 ' + s0), '이유와 고른 날짜를 안내', note()); ok(!/백테스트 구간/.test(p.el('chkbadge').innerHTML), '같은 내용을 데이터 점검 경고로 또 알리지 않음', p.el('chkbadge').innerHTML);
+    ok(p.ev('baseFp()') === fp0 && p.ev('altFp()') === af0, '칸이 자동으로 바뀌어도 다른 탭 결과를 "설정이 달라짐"으로 보지 않음');
+    const t1 = p.ev('_last[0][0].st.tot'); await p.ev('run()'); ok(v() === exp && p.ev('_last[0][0].st.tot') === t1, '다시 실행해도 그대로');
+    const q = mk({ settings: { s: exp } }); await q.ready(); await q.ev('run()'); ok(q.ev('_last[0][0].st.tot') === t1 && q.el('s').value === exp && q.el('sNote').textContent === '', '그 날짜를 직접 고른 결과와 같음');
+    const sil = await p.ev('run({silent:true})'); ok(sil.from === exp && v() === exp, '조용한 실행(방어 ETF 찾기)도 같은 시작일');
+    const re = mk({ open: { ls: p.ls, idb: p.idb } }); await re.ready(); ok(re.el('s').value === exp && re.ev('startVal()') === s0 && re.el('sNote').textContent === note(), '앱을 다시 켜도 고른 날짜를 기억', [re.el('s').value, re.ev('startVal()')]);
+    p.ev("RULES[0].n='60'"); await p.ev('run()'); ok(v() === s0 && D0() >= s0 && D0() < exp && note() === '', '지표 기간을 줄이면 고른 날짜로 돌아감', [v(), D0(), note()]);
+    p.ev("RULES[0].n='300'"); await p.ev('run()'); p.el('s').value = '2016-02-01'; await p.ev('run()'); ok(v() === '2016-02-01' && D0() === '2016-02-01' && note() === '', '늦은 날짜를 새로 고르면 그대로 씀', [v(), D0()]);
+    p.el('s').value = '2013-07-01'; const run = p.ev('run()'); p.el('s').value = '2017-03-01'; await run; ok(v() === '2017-03-01', '계산하는 동안 고친 날짜는 덮어쓰지 않음', v());
+    const u = mk({ settings: { rules: R(60), trd: 'LATE' } }); u.M.first.LATE = '2018-05-01'; await u.ready(); await u.ev('run()'); ok(u.el('s').value === '2018-05-01' && u.el('sNote').textContent.includes('LATE 실제 시세가 2018-05-01부터'), '매매 종목이 더 늦게 상장했으면 그 상장일', [u.el('s').value, u.el('sNote').textContent]);
+  }
+
+  console.log('4-11) 상장 전 추정 스위치에 따라 시작일 기준이 바뀜');
+  for (const sig of ['^NDX', 'TQQQ']) {
+    const p = fresh({ settings: { sig, trd: 'TQQQ', cmp: '', s: '2009-06-01', synon: true, rules: [{ on: true, n: 300, up: '100', dn: '0' }] } }); p.M.first.TQQQ = '2012-02-13'; const o = p.M.rows; p.M.rows = (s, a, b) => s === '^IRX' ? o(s, a, b).map(r => [r[0], 3, 3]) : o(s, a, b);
+    await p.ready(); await p.ev('run()'); const nd = o('^NDX', '2009-01-01', '2026-12-22')[299][0], off = sig === 'TQQQ' ? o('TQQQ', '2012-02-13', '2026-12-22')[299][0] : '2012-02-13', v = () => [p.el('s').value, p.ev('_last[1][0]')];
+    ok(v().every(x => x === nd), sig + ' 신호, 켬: 나스닥 시세 + 300일', [v(), nd]);
+    const flip = async on => { p.el('synon').checked = on; for (const h of [].concat(p.el('synon')._h?.change || p.el('synon').L?.change || [])) h({}); await p.ev('run()'); };
+    await flip(false); ok(v().every(x => x === off), sig + ' 신호, 끔: TQQQ 실제 상장일 기준', [v(), off, p.el('sNote').textContent]);
+    await flip(true); ok(v().every(x => x === nd) && p.ev('startVal()') === '2009-06-01', sig + ' 신호, 다시 켬: 나스닥 기준으로 돌아감', v());
+  }
+
   console.log('4-9) 레버리지 ETF 상장 전 추정치');
   {
     const mk = x => { const p = fresh({ settings: { rules: OPEN, ...x } }); p.M.first.TECL = '2017-03-01'; const o = p.M.rows; p.M.rows = (s, a, b) => s === '^IRX' ? o(s, a, b).map(r => [r[0], 3, 3]) : o(s, a, b); return p; };
