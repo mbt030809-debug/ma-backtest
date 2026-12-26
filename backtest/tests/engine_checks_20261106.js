@@ -327,5 +327,7 @@ console.log('12) 중간 추가 매수 확률');
 { // 거리별 확률: 아래(-5%)에서 산 구간은 모두 이익, 위(+5%)는 5번 중 1번 이익
  const px=[],w=[],d=[],L=[];for(let t=0;t<30;t++){const dn=t%2,good=dn||t%10===0;px.push(100,100,good?110:90,100);w.push(1,1,0,0);d.push(dn?-.05:.05,dn?-.05:.05,0,0);L.push({i:t*4+2,side:'S',asset:'X',rule:'이평',price:good?110:90})}
  px.push(100,100,100);w.push(1,1,1);d.push(-.05,.05,-.5);const p=E.midBuy(px,null,w,d,L,0).p,n=px.length;ok(close(p[n-3],1)&&close(p[n-2],.2)&&close(p[n-1],1)&&Number.isNaN(p[2]),'거리별 이익 확률, 먼 거리는 가장 가까운 값, 쉬는 날은 없음',p.slice(-3));
+ {const M=E.midBuy(px,null,w,d,L,0).p;let g=true;for(let c=9;c<n;c+=5){const q=E.midBuy(px.slice(0,c),null,w.slice(0,c),d.slice(0,c),L.filter(t=>t.i<c),0).p;if(!q.every((v,i)=>Object.is(v,M[i])))g=false}ok(g,'과거 날짜의 확률은 그 뒤 자료가 있어도 없어도 같음(미래를 보지 않음)');
+  const X2=[],w2=[],D2=[];let R=1;const rn=()=>(R=R*16807%2147483647)/2147483647;let v=100;for(let i=0;i<4000;i++){v*=Math.exp((rn()-.49)*.05);X2.push(v);w2.push(rn()<.06?0:1);D2.push((rn()-.4)*.2)}const F=E.midBuy(X2,null,w2,D2,[],.001).p;let h=true,seen=0;for(const c of [300,900,1700,2600,3999]){const q=E.midBuy(X2.slice(0,c),null,w2.slice(0,c),D2.slice(0,c),[],.001).p;if(!q.every((z,i)=>Object.is(z,F[i])))h=false;seen+=q.filter(z=>z>=0).length}ok(h&&seen>3000,'무작위 자료에서도 미래를 보지 않음',{seen})}
  ok(E.midBuy(px.slice(0,20),null,w.slice(0,20),d.slice(0,20),L.slice(0,5),0).p.every(Number.isNaN),'사례가 적으면 확률을 만들지 않음')}
 console.log(bad?`\n실패 ${bad} / 검사 ${checks}`:`\n모든 엔진 검사 통과 (${checks}개 조건 + 퍼즈)`);process.exit(bad?1:0);
