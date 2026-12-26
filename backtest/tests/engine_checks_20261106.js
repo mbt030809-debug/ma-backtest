@@ -320,11 +320,13 @@ console.log('11) 이평선 투표 — 날짜별 단순 구현과 일치');
   let g2=true;for(let i=1;i<n;i++){const u=v[i-1]<.5&&v[i]>=.5,w=v[i-1]>=.5&&v[i]<.5;if(f.up[i]!==u||f.dn[i]!==w)g2=false;up+=u;dn+=w}ok(g2,'50% 기준 신호',{t});
   const w=E.voteNow(px,px.map(()=>.02));ok(w.v===v[n-1]&&w.hold===(w.v>=.5)&&w.p>0&&w.p<1&&Number.isNaN(E.voteNow(px,null).p),'지금 상태와 확률',w)}
  ok(up>10&&dn>10,'신호가 있어야 검사가 의미 있음',{up,dn});ok(E.ruleNeed({ty:'vote',n:530})===531&&E.FLIP.hold.length===E.FLIP.e.length+1&&E.FLIP.cash.length===E.FLIP.e.length+1,'필요 일수와 확률표 길이')}
-console.log('12) 매수 점수');
+console.log('12) 고점 대비 하락 점수');
 {let R=1;const rn=()=>(R=R*16807%2147483647)/2147483647,px=[100];for(let i=1;i<2500;i++)px.push(i%97===0?px[i-1]:px[i-1]*Math.exp((rn()-.49)*.03));const S=E.buyScore(px);
  ok(S.slice(0,501).every(Number.isNaN)&&S.slice(501).every(v=>v>=0&&v<=1),'비교할 날이 250개 모일 때까지는 없음, 그 뒤에는 매일 0~1',S.findIndex(v=>v>=0));
  const dd=(i,k)=>px[i]/Math.max(...px.slice(i-k+1,i+1))-1;for(const t of [501,777,1500,2499]){let w=0;for(const k of [63,252]){let m=0,c=0;for(let i=k-1;i<t;i++){m++;if(dd(i,k)>dd(t,k))c++}w+=c/m/2}ok(close(S[t],w),'단순 계산과 일치',[t,S[t],w])}
  let g=true;for(const c of [300,900,1700,2499])if(!E.buyScore(px.slice(0,c)).every((v,i)=>Object.is(v,S[i])))g=false;ok(g,'과거 날짜의 점수는 그 뒤 자료가 있어도 없어도 같음(미래를 보지 않음)');
  const up=[...px,Math.max(...px)*1.1],dn=[...px,Math.min(...px.slice(-62))*.5];ok(E.buyScore(up).at(-1)===0&&E.buyScore(dn).at(-1)>.99,'신고가는 0점, 폭락하면 높은 점수');
- const Z=E.scoreWin(px,S,.5,100);let n=0,w=0,N=0,W=0;for(let i=501;i+101<px.length;i++){const y=px[i+101]>px[i+1]?1:0;N++;W+=y;if(Math.abs(S[i]-.5)<=.1){n++;w+=y}}ok(Z.n===n&&n>50&&close(Z.win,w/n)&&close(Z.all,W/N),'점수대의 실제 이득 비율',Z)}
+ const Z=E.scoreWin(px,S,.5,100),ix=[];let n=0,w=0,N=0,W=0;for(let i=501;i+101<px.length;i++){const y=px[i+101]>px[i+1]?1:0;N++;W+=y;if(Math.abs(S[i]-.5)<=.1){n++;w+=y;ix.push(i)}}ok(Z.n===n&&n>50&&close(Z.win,w/n)&&close(Z.all,W/N),'점수대의 실제 이득 비율',Z);
+ let k=0;for(let a=ix[0];a!==undefined;a=ix.find(j=>j>=a+100))k++;ok(Z.k===k&&k>3&&k<n/5,'서로 떨어진 사례 수: 단순 계산과 일치',[Z.k,k,n]);
+ const kk=(L,h)=>{const u=Array.from({length:L},(_,i)=>100+i),z=E.scoreWin(u,u.map(()=>.5),.5,h);return z.n+':'+z.k};ok(kk(253+505)==='505:3'&&kk(253+504)==='504:2'&&kk(253+1)==='1:1'&&kk(253)==='0:0','기본 252거래일: 정확히 252일 떨어지면 다른 사례, 251일이면 같은 사례',[kk(758),kk(757),kk(254),kk(253)])}
 console.log(bad?`\n실패 ${bad} / 검사 ${checks}`:`\n모든 엔진 검사 통과 (${checks}개 조건 + 퍼즈)`);process.exit(bad?1:0);
