@@ -193,54 +193,50 @@ function voteNow(px, tr) {
   const l = px.length - 1, v = voteSeries(px)[l], hold = v >= 0.5, dist = l >= 159 ? px[l] / ma(px, 160)[l] - 1 : NaN, z = tr && v >= 0 ? dist / atrSeries(px, tr, 20)[l] : NaN;
   return { v, hold, dist, z, p: Number.isFinite(z) ? (hold ? FLIP.hold : FLIP.cash)[FLIP.e.filter(x => z >= x).length] : NaN };
 }
-// ---- 중간 추가 매수 확률 ----
-// 보유 구간(w > 0)마다 가격이 이평선 위(1)/아래(0)로 처음 나타난 날에 추가로 샀다고 보고, 그 구간이 끝날 때(실제 매도 체결) 이익이었는지 센다.
-// 그날 종가를 보고 다음 거래일 시가(ox 가 없으면 종가)에 사고 수수료를 양쪽에 낸다. 한 보유 구간은 상태마다 한 번만 센다. 아직 끝나지 않은 구간과 다음 날 바로 파는 날은 뺀다.
-// dist = 이평선과의 거리(종가 ÷ 이평 − 1). p = 날마다의 이익 확률: 거리가 비슷했던(±2%p) 첫날에 산 결과를 보유 구간마다 1표로 세고 ±2%p 로 고르게 한다. 이평선 위와 아래의 사례는 섞지 않는다.
-// 사례가 적을 때 0%·100% 로 치우치지 않게 (이익 + 1) ÷ (사례 + 2) 로 계산한다. 미래를 보지 않는다: 그날 전에 이미 매도까지 끝난 보유 구간만 쓴다.
-// 표가 MID_MIN 개보다 적은 거리는 이평선 같은 쪽에서 가장 가까운 거리의 값을 쓰고, 그것도 없으면(사례 부족) NaN. 쉬는 날도 NaN.
-// 결과: { now: 지금 상태(보유 중이 아니면 null), s: [아래, 위] = { n, win, avg 평균 수익, worst 가장 나쁜 결과, dip 도중 최저 }, p }
+// ---- 추가 매수 확률 ----
+// 그날 종가를 보고 다음 거래일 시가(ox 가 없으면 종가)에 사서 '다음 매도'(보유 구간이 끝나는 실제 체결)까지 들고 갔을 때 이익일 확률. 수수료는 양쪽에 낸다.
+// 보유 중에 사면 그 구간의 매도까지, 쉬는 때(현금) 사면 다음 보유 구간의 매도까지다. 보유 중과 쉬는 때, 이평선 위와 아래의 사례는 섞지 않는다.
+// dist = 이평선과의 거리(종가 ÷ 이평 − 1). 거리가 비슷했던(±2%p) 첫날에 산 결과를 구간마다 1표로 세고 ±2%p 로 고르게 한다. 사례가 적을 때 치우치지 않게 (이익 + 1) ÷ (사례 + 2) 로 계산한다.
+// 미래를 보지 않는다: 어떤 날의 확률에는 그날까지 매도가 끝난 사례만 쓴다. 쉬는 때의 사례는 다음 보유 구간이 끝난 뒤에야 들어간다.
+// 그 거리의 표가 MID_MIN 개보다 적으면 같은 쪽에서 가장 가까운 거리, 그것도 없으면 같은 상태(보유/쉼) 전체, 그것도 없으면 모든 사례의 비율을 쓴다. 모든 사례가 MID_MIN 개보다 적은 맨 처음만 NaN.
+// 비상 정지로 쉬는 날(stop)은 평소의 쉬는 때보다 훨씬 위험하므로 따로 모으고, 다른 상태의 비율을 빌리지 않는다(사례가 없으면 50%에서 시작).
+// 결과: { stop 마지막 날 비상 정지 중인지, held 마지막 날 보유 중인지, now 이평선 위 1/아래 0, s 보유 중 [아래, 위], c 쉬는 때 [아래, 위], p }. s·c 의 칸 = { n, win, avg 평균 수익, worst 가장 나쁜 결과, dip 도중 최저 }
 const MID_MIN = 3;
-function midBuy(px, ox, w, dist, list, fee) {
-  const above = dist.map(d => d > 0 ? 1 : 0), G = 0.005, H = 4, lo = -60, cellOf = i => { const c = Math.round(dist[i] / G) - lo; return above[i] ? Math.min(180, Math.max(-lo, c)) : Math.max(0, Math.min(-lo - 1, c)); }, same = (j, k) => (j >= -lo) === (k >= -lo), cells = Array.from({ length: 181 }, () => [0, 0]); // 칸: -30%~+60%, 0.5%p 간격
-  const n = px.length, held = i => w[i] > 0.01, s = [0, 1].map(() => ({ n: 0, win: 0, avg: 0, worst: 0, dip: 0 })), out = {};
+function midBuy(px, ox, w, dist, list, fee, stop) {
+  const n = px.length, G = 0.005, H = 4, lo = -60, NC = 180, held = i => w[i] > 0.01, above = dist.map(d => d > 0 ? 1 : 0), out = {}, p = Array(n).fill(NaN);
+  const cellOf = i => { const c = Math.round(dist[i] / G) - lo; return above[i] ? Math.min(NC, Math.max(-lo, c)) : Math.max(0, Math.min(-lo - 1, c)); }, same = (j, k) => (j >= -lo) === (k >= -lo); // 칸: -30%~+60%, 0.5%p 간격
+  const pool = () => ({ cells: Array.from({ length: NC + 1 }, () => [0, 0]), n: 0, win: 0, s: [0, 1].map(() => ({ n: 0, win: 0, avg: 0, worst: 0, dip: 0 })) }), T = [pool(), pool(), pool()], stOf = i => held(i) ? 1 : stop && stop[i] ? 2 : 0; // T[0] 쉬는 때, T[1] 보유 중, T[2] 비상 정지로 쉬는 때
   for (const t of list) if (t.side === 'S' && t.asset === 'X' && t.rule !== '세금 납부용 매도') out[t.i] = t.price;
-  const p = Array(n).fill(NaN);
-  const mark = (a, x) => { // 지금까지 모은 표로 a~x-1 날의 확률을 정한다
-    const curve = cells.map((v, k) => { if (v[0] < MID_MIN) return NaN; let a = 0, b = 0; for (let j = Math.max(0, k - H); j <= Math.min(180, k + H); j++) if (same(j, k) && cells[j][0] >= MID_MIN) { const u = H + 1 - Math.abs(j - k); a += u * (cells[j][1] + 1) / (cells[j][0] + 2); b += u; } return a / b; });
-    for (let i = a; i < x; i++) {
-      if (!Number.isFinite(dist[i])) continue;
+  const buyAt = j => ox && ox[j + 1] > 0 ? ox[j + 1] : px[j + 1];
+  const mark = (y, a, b) => { // a~b-1 날의 확률을 지금까지 모은 사례로 정한다
+    const q = T[y], o = T[y ? 0 : 1], all = q.n + o.n, rate = y === 2 ? (q.win + 1) / (q.n + 2) : q.n >= MID_MIN ? (q.win + 1) / (q.n + 2) : all >= MID_MIN ? (q.win + o.win + 1) / (all + 2) : NaN;
+    const curve = q.cells.map((v, k) => { if (v[0] < MID_MIN) return NaN; let u = 0, z = 0; for (let j = Math.max(0, k - H); j <= Math.min(NC, k + H); j++) if (same(j, k) && q.cells[j][0] >= MID_MIN) { const g = H + 1 - Math.abs(j - k); u += g * (q.cells[j][1] + 1) / (q.cells[j][0] + 2); z += g; } return u / z; });
+    for (let i = a; i < b; i++) {
+      if (!Number.isFinite(dist[i]) || stOf(i) !== y) continue;
       const c = cellOf(i); let v = curve[c];
-      for (let t = 1; !(v >= 0) && t <= 180; t++) for (const k of [c - t, c + t]) if (!(v >= 0) && k >= 0 && k <= 180 && same(k, c)) v = curve[k];
-      p[i] = v;
+      for (let t = 1; !(v >= 0) && t <= NC; t++) for (const k of [c - t, c + t]) if (!(v >= 0) && k >= 0 && k <= NC && same(k, c)) v = curve[k];
+      p[i] = v >= 0 ? v : rate;
     }
   };
-  for (let a = 0; a < n; a++) {
-    if (!held(a)) continue;
+  const add = (y, a, b, x) => { // a~b-1 날에 사서 x 날 매도한 사례
+    const q = T[y], seen = {}, st = [0, 0]; let any = false;
+    for (let j = a; j < Math.min(b, x - 1); j++) {
+      if (!Number.isFinite(dist[j]) || stOf(j) !== y) continue;
+      const c = cellOf(j), k = above[j], buy = buyAt(j), r = (out[x] || px[x]) / buy * (1 - fee) ** 2 - 1, win = r > 0 ? 1 : 0;
+      if (!any) { any = true; q.n++; q.win += win; }
+      if (!st[k]) { st[k] = 1; const z = q.s[k]; z.n++; z.win += win; z.avg += r; z.worst = Math.min(z.worst, r); for (let i = j + 1; i < x; i++) z.dip = Math.min(z.dip, px[i] / buy - 1); }
+      for (let m = Math.max(0, c - H); m <= Math.min(NC, c + H); m++) if (same(m, c) && !seen[m]) { seen[m] = 1; q.cells[m][0]++; q.cells[m][1] += win; }
+    }
+  };
+  for (let g = 0; g < n;) { // 쉬는 구간 g~a-1, 이어지는 보유 구간 a~x-1
+    let a = g; while (a < n && !held(a)) a++;
     let x = a; while (x < n && held(x)) x++;
-    mark(a, x);
-    if (x < n) for (const k of [0, 1]) {
-      let j = a; while (j < x - 1 && above[j] !== k) j++;
-      if (j >= x - 1) continue;
-      const buy = ox && ox[j + 1] > 0 ? ox[j + 1] : px[j + 1], r = (out[x] || px[x]) / buy * (1 - fee) ** 2 - 1, q = s[k];
-      q.n++; if (r > 0) q.win++; q.avg += r; q.worst = Math.min(q.worst, r);
-      for (let i = j + 1; i < x; i++) q.dip = Math.min(q.dip, px[i] / buy - 1);
-    }
-    if (x < n) {
-      const seen = {};
-      for (let j = a; j < x - 1; j++) {
-        if (!Number.isFinite(dist[j])) continue;
-        const c = cellOf(j); let r = null;
-        for (let k = Math.max(0, c - H); k <= Math.min(180, c + H); k++) if (same(k, c) && !seen[k]) {
-          seen[k] = 1; if (r == null) { const buy = ox && ox[j + 1] > 0 ? ox[j + 1] : px[j + 1]; r = (out[x] || px[x]) / buy * (1 - fee) ** 2 - 1; }
-          cells[k][0]++; if (r > 0) cells[k][1]++;
-        }
-      }
-    }
-    a = x;
+    mark(0, g, a); mark(2, g, a); mark(1, a, x);
+    if (x < n) { add(0, g, a, x); add(2, g, a, x); add(1, a, x, x); }
+    g = x;
   }
-  for (const q of s) q.avg = q.n ? q.avg / q.n : NaN;
-  return { now: held(n - 1) ? above[n - 1] : null, s, p };
+  for (const q of T) for (const z of q.s) z.avg = z.n ? z.avg / z.n : NaN;
+  return { stop: stOf(n - 1) === 2, held: held(n - 1), now: above[n - 1], s: T[1].s, c: T[0].s, p };
 }
 // r = { ty:'ma'|'roc'|'hv'|'vote', n, th } (vote 는 n = VOTE_N 고정, th 안 씀)
 const ruleFlags = (px, r) => r.ty === 'vote' ? levelFlags(voteSeries(px), 0.5 - 1e-9) : r.ty === 'roc' ? levelFlags(rocSeries(px, r.n), 0) : r.ty === 'hv' ? levelFlags(hvSeries(px, r.n), r.th) : crossFlags(px, r.n);
