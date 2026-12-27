@@ -118,7 +118,8 @@ canvas{width:100%;height:300px;display:block}canvas.hm{margin-bottom:8px;cursor:
 <div class="card hero"><div id="state"></div><div class="kpis" id="kpi"></div><div class="mut" id="kpi2"></div><div class="mut" id="synNote" style="display:none"></div><div class="mut" id="chkbadge" style="display:none"></div></div>
 <div class="warn" id="unpaidWarn" style="display:none"></div>
 <div class="card"><canvas id="cv" role="img" aria-label="수익률 차트(시작=100)"></canvas><div class="zr"><div class="mut pick" id="cvInfo" aria-live="polite">차트를 누르면 그 날짜의 값이 나옵니다</div><label class="ck"><input type="checkbox" id="log" checked> 로그</label><div id="zb1"></div></div><div class="lg" id="lg"></div></div>
-<div class="card dl" id="wrCard" style="display:none"><details open><summary>규칙대로 했을 때 과거 승률 (예측 아님)</summary><div class="tbl"><table id="wrT" class="wr"></table></div><div class="rbl" id="wrLg"></div><div class="mut" id="wrNote" style="margin-top:8px"></div></details></div>
+<div class="card dl" id="wrCard" style="display:none"><details open><summary>내린 폭별 승률 (시기 구분 없음)</summary><div class="tbl"><table id="wrT" class="wr"></table></div><div class="rbl" id="wrLg"></div><div class="mut" id="wrNote" style="margin-top:8px"></div></details></div>
+<div class="card dl" id="weCard" style="display:none"><details open><summary>시기별 승률 (가격 구분 없음)</summary><div class="tbl"><table id="weT" class="wr"></table></div><div class="mut" id="weNote" style="margin-top:8px"></div></details></div>
 <div class="card" id="sigBox"></div>
 <div class="card dl"><details><summary>연도별 수익 · 세금</summary><div class="tbl"><table id="yp"></table></div><div class="mut" id="ypnote"></div></details>
 <details><summary>단순보유와 비교</summary><div class="tbl"><table id="sum"></table></div><div class="mut" id="sumnote" style="margin-top:8px"></div></details>
@@ -341,19 +342,22 @@ const addBD=(d,k)=>{const t=new Date(d+'T00:00:00Z');while(k>0){t.setUTCDate(t.g
 // 마지막 종가 기준 비상 정지 상태와 지표 값
 function nowTxt(ctx){const a=(ctx.now&&ctx.now.ind)||[],b=ctx.now&&ctx.now.bk;return(b?`<div class="sg"><b>${b.off?'⛔ 비상 정지 중 (주식 0%)':b.c>0?`⚠ 비상 정지 대기 ${b.c}/${b.d}일째`:'비상 정지: 정상'}</b> <span class="mut">ATR${b.n} ${fmtPct(b.v)} · 기준 ${fmtPct(b.th)}</span></div>`:'')+(a.length?`<div class="sg mut">${a.join(' · ')}</div>`:'')}
 // 맨 위 한 줄: 마지막 종가 기준으로 무엇을 갖고 있고 다음에 할 일이 무엇인지
-// 과거 승률: 신호 종목이 3년 고점보다 지금만큼 내렸던 날의 다음 거래일에 돈을 넣고 3달~3년 동안 켜진 규칙(이평선·비상 정지)대로 했을 때 이익이었던 비율. 예측이 아니라 과거를 센 값이다
+// 과거 승률: 규칙이 보유 중이고 신호 종목이 3년 고점보다 지금만큼 내렸던 날의 다음 거래일에 돈을 넣고 3달~3년 동안 켜진 규칙(이평선·비상 정지)대로 했을 때 이익이었던 비율. 예측이 아니라 과거를 센 값이다
 // (10개 시장에서 그날까지의 자료만으로 점검했을 때 하락폭·이평선·RSI·VIX 어느 것도 평균 승률보다 꾸준히 잘 맞히지 못했다)
 // 서로 떨어진 사례(k)가 MID_K 번보다 적으면 맨 위 문구에는 비율을 적지 않고 표에는 * 를 붙인다. short = 옛 시세를 쓰지 못해 백테스트 기간만 센 값, syn = 섞인 추정 시세의 {from 첫 연도, to 추정이 끝나는 연도}
 const MID_K=10,WIN_NM=['0~3%','3~10%','10~20%','20~30%','30% 넘게'],pc0=y=>Math.round(y*100)+'%',MID_SHORT='⚠ 옛 시세를 받지 못해 이 기간만 센 값입니다';
 // 승률의 색: 40% 미만 빨강부터 10%p 마다 주황·노랑·초록·파랑·남색, 90% 이상 보라. 화면에 적는 반올림 값으로 정한다
 const RB_NM=['40% 미만','40%대','50%대','60%대','70%대','80%대','90% 이상'],rbOf=y=>`rb r${Math.max(0,Math.min(6,Math.floor(Math.round(y*100)/10)-3))}c`;
 function midTxt(m,o){if(!m)return'';const sh=m.short?MID_SHORT:'';if(!(m.drop>=0))return`<span class="vt">과거 승률 <b>자료 부족</b>${sh?`<small>${sh}</small>`:''}</span>`;
-const x=o||{},c=x.stop?'⛔ 비상 정지 중이라 규칙은 사지 않는 때입니다':x.out?'규칙은 곧 파는 때입니다':x.held?'':'규칙은 쉬는 때입니다',Y=WIN_H.indexOf(252),a=m.tab.rows[winCell(m.drop)][Y],z=m.tab.all[Y],r=a.k>=MID_K?`<b class="${rbOf(a.w/a.n)}">${pc0(a.w/a.n)}</b> (아무 날에나 넣으면 ${pc0(z.w/z.n)})`:`<b>사례 부족</b>`;
-return`<span class="vt">비슷하게 내렸을 때 넣고 규칙대로 1년 뒤 승률 ${r}<small>${[sh,c,m.drop<5e-4?`${m.sig} 3년 고점과 같음`:`${m.sig} 3년 고점보다 ${(m.drop*100).toFixed(1)}% 낮음`,`서로 떨어진 사례 ${a.k}번`,'예측이 아닌 과거 기록'].filter(Boolean).join(' · ')}</small></span>`}
-// 내린 폭별 승률표. 지금 구간을 강조한다
-function drawWin(m){const on=!!(m&&m.drop>=0&&m.tab.all.some(a=>a.n));$('wrCard').style.display=on?'':'none';if(!on)return;const now=winCell(m.drop),Y=WIN_H.indexOf(252),cell=a=>a.n?`<td><span class="${rbOf(a.w/a.n)}">${pc0(a.w/a.n)}${a.k<MID_K?'*':''}</span><small>${a.k}번</small></td>`:'<td class="mut">-</td>',row=(nm,r,c)=>`<tr class="${c}"><td>${nm}</td>${r.map(cell).join('')}<td>${r[Y].n?fmtPct(r[Y].worst,0):'-'}</td></tr>`;
-$('wrT').innerHTML='<tr><th>내린 폭</th><th>3달</th><th>6달</th><th>1년</th><th>2년</th><th>3년</th><th>1년<br>최악</th></tr>'+m.tab.rows.map((r,i)=>row(WIN_NM[i]+(i===now?'<small>지금</small>':''),r,i===now?'now':'')).join('')+row('아무 날',m.tab.all,'');$('wrLg').innerHTML=RB_NM.map((t,i)=>`<span class="rb r${i}c">${t}</span>`).join('');
-$('wrNote').textContent=[m.short?MID_SHORT:'',`신호 종목(${m.sig})이 3년 고점보다 내린 폭으로 나눠, 다음 거래일에 돈을 넣고 켜 둔 규칙대로 매매 종목(${m.trd})을 사고팔았을 때 이익이었던 비율입니다`,'앞으로의 확률이 아닙니다. 이 과거를 보고 고른 규칙이면 실제보다 좋게 나올 수 있습니다','규칙이 쉬는 동안은 현금(방어 ETF 제외), 그 기간에 한 번도 사지 않았으면 세지 않음',`작은 글자는 그 기간 이상 서로 떨어진 사례 수, *는 ${MID_K}번보다 적어 믿기 어려운 값`,`${m.from.slice(0,4)}년부터`+(m.syn?`, ${m.syn.to}년까지는 추정 시세`:''),'수수료 포함, 세금 제외'].filter(Boolean).join(' · ')}
+const x=o||{},c=x.stop?'⛔ 비상 정지 중이라 규칙은 사지 않는 때입니다':x.out?'규칙은 곧 파는 때입니다':x.held?'':'규칙은 쉬는 때입니다',Y=WIN_H.indexOf(252),a=m.tab.rows[winCell(m.drop)][Y],z=m.tab.all[Y],r=a.k>=MID_K?`<b class="${rbOf(a.w/a.n)}">${pc0(a.w/a.n)}</b> (전체 ${pc0(z.w/z.n)})`:`<b>사례 부족</b>`;
+return`<span class="vt">비슷하게 내렸을 때 사서 규칙대로 1년 뒤 승률 ${r}<small>${[sh,c,m.drop<5e-4?`${m.sig} 3년 고점과 같음`:`${m.sig} 3년 고점보다 ${(m.drop*100).toFixed(1)}% 낮음`,a.k>=MID_K?`이런 날 ${a.n}일 중 ${a.w}일 이익`:`기간이 겹치지 않는 사례가 ${a.k}번뿐`,'예측이 아닌 과거 기록'].filter(Boolean).join(' · ')}</small></span>`}
+// 승률표 두 개: 내린 폭별(시기 구분 없음, 지금 구간 강조)과 산 시기별(가격 구분 없음). 날 수는 모든 기간이 같아 줄 이름 아래에 한 번만 적는다
+function drawWin(m){const on=!!(m&&m.drop>=0&&m.tab.all[0].n);$('wrCard').style.display=$('weCard').style.display=on?'':'none';if(!on)return;const now=winCell(m.drop),Y=WIN_H.indexOf(252),T=m.tab,y0=+m.from.slice(0,4),y1=+m.to.slice(0,4),
+row=(nm,r,few,isNow)=>`<tr class="${isNow?'now':''}"><td>${nm}<small>${isNow?'지금 · ':''}${r[0].n}일</small></td>${r.map(a=>a.n?`<td><span class="${rbOf(a.w/a.n)}">${pc0(a.w/a.n)}${few&&a.k<MID_K?'*':''}</span></td>`:'<td class="mut">-</td>').join('')}<td>${r[Y].n?fmtPct(r[Y].worst,0):'-'}</td></tr>`,
+head=t=>`<tr><th>${t}</th><th>3달</th><th>6달</th><th>1년</th><th>2년</th><th>3년</th><th>1년<br>최악</th></tr>`,era=y=>{const a=Math.max(y,y0),b=Math.min(y+ERA_Y-1,y1);return a===b?`${a}년`:`${a}~${String(b).slice(2)}`};
+$('wrT').innerHTML=head('내린 폭')+T.rows.map((r,i)=>row(WIN_NM[i],r,1,i===now)).join('')+row('전체',T.all,1);$('weT').innerHTML=head('산 시기')+T.eras.map(e=>row(era(e.y),e.r)).join('')+row('전체',T.all);$('wrLg').innerHTML=RB_NM.map((t,i)=>`<span class="rb r${i}c">${t}</span>`).join('');
+$('wrNote').textContent=[m.short?MID_SHORT:'',`신호 종목(${m.sig})이 3년 고점보다 내린 폭으로 나눠, 다음 거래일에 매매 종목(${m.trd})을 사서 켜 둔 규칙대로 했을 때 이익이었던 비율입니다`,'규칙이 보유 중이고 3년 결과까지 나온 날만 세서, 한 줄의 모든 기간은 같은 날들입니다',`*는 기간이 겹치지 않는 사례가 ${MID_K}번보다 적어 믿기 어려운 값`,'앞으로의 확률이 아닙니다. 이 과거를 보고 고른 규칙이면 실제보다 좋게 나올 수 있습니다',`${y0}~${y1}년에 산 날`+(m.syn?`, ${m.syn.to}년까지는 추정 시세`:''),'쉬는 동안은 현금(방어 ETF 제외), 수수료 포함, 세금 제외'].filter(Boolean).join(' · ');
+$('weNote').textContent=`위 표와 같은 날들을 산 연도로 5년씩 묶었습니다 · 한 시기 안의 날들은 서로 겹치는 결과라, 2년·3년 승률은 사실상 사건 1~3개로 보세요 · 최근 3년에 산 날은 3년 결과가 아직 없어 뺐습니다`}
 // 투표 찬성률과 20거래일 안에 신호가 바뀔 확률(과거 같은 상태의 비율). 비상 정지 중에는 확률이 맞지 않아 숨긴다
 function voteTxt(v,off){if(!v||!(v.v>=0))return'';const pc=x=>Math.round(x*100)+'%';return`<span class="vt">투표 찬성률 <b>${pc(v.v)}</b>${off||!(v.p>=0)?'':` · 20거래일 안 ${v.hold?'매도':'매수'} 신호 확률 <b>약 ${pc(v.p)}</b>`}<small>찬성 50% 이상이면 매수, 미만이면 매도. 오를 확률이 아닙니다${off||!(v.p>=0)?'':` · 160일선보다 ${pc(Math.abs(v.dist))==='0%'?'거의 같음':(Math.abs(v.dist)*100).toFixed(1)+'% '+(v.dist>0?'위':'아래')}`}</small></span>`}
 function stateTxt(ctx,dates,w,trd,alt){const n=dates.length,c=Math.round((w[n-1]||0)*100),rest=alt||'현금',b=ctx.now&&ctx.now.bk,hold=c>=99?`${trd} 100% 보유`:c<=0?`${rest} 100% 보유`:`${trd} ${c}% · ${rest} ${100-c}%`,p=(ctx.sigs||[]).filter(x=>x.st==='p').at(-1);let todo='할 일 없음',cls='';
@@ -421,9 +425,9 @@ const skipped=cmp.filter(x=>x!=sig&&x!=trd&&dates.some(d=>!data[x].has(d))),skip
 const fidx=new Map(full.map((d,i)=>[d,i])),P=x=>dates.map(d=>data[x].get(d)),fpx=full.map(d=>data[sig].get(d)),pos=dates.map(d=>fidx.get(d));
 let cashSim=null;const evs=await buildEvs(full,fpx,pos,cf);if(stale())return null;const oo={delay,init,cashRate,tax:taxRate,fee:feeRate,ox:openArr(evs,rowsBy[trd],dates,trd),oy:alt&&evs.some(x=>x.fill==='o')?openAltArr(rowsBy,altSyms,dates):null,sigs:!silent};
 const sim=simulateTargets(dates,P(trd),alt?altP:null,evs,oo),w=sim.w;if(alt&&!silent)cashSim=simulateTargets(dates,P(trd),null,evs,oo);
-// from = 표에 쓴 첫 매수일(하락폭이 처음 나온 날의 다음 거래일). 이 날이 추정 구간 안이면 추정이 섞인 것이다
+// from·to = 표에 쓴 첫·마지막 매수일. from 은 3년 하락폭이 나오고 규칙이 보유 중인 첫 날. 이 날이 추정 구간 안이면 추정이 섞인 것이다
 // 돈을 넣은 날부터의 결과만 보려고 세금 없이, 쉬는 동안은 현금으로 규칙을 다시 돌린다(세금을 넣으면 넣기 전 매매의 세금이 섞인다)
-const mo=(opts&&opts.mo)||{delay,init,cashRate,fee:feeRate},midOwn=()=>{const so=simulateTargets(dates,P(trd),null,evs,{...mo,tax:0,ox:oo.ox}),a=dropSeries(fpx),q=pos.map(i=>a[i]),j=q.findIndex(x=>x>=0),d=dates[Math.min(j+1,dates.length-1)];return{drop:q.at(-1),tab:winTable(so.eq,so.w,q,mo.fee),sig,trd,from:d,syn:j>=0&&synT&&d<=synT.to?{from:d.slice(0,4),to:synT.to.slice(0,4)}:null}};
+const mo=(opts&&opts.mo)||{delay,init,cashRate,fee:feeRate},midOwn=()=>{const so=simulateTargets(dates,P(trd),null,evs,{...mo,tax:0,ox:oo.ox}),a=dropSeries(fpx),q=pos.map(i=>a[i]),tab=winTable(so.eq,so.w,q,mo.fee,dates),j=tab.first,d=dates[Math.max(j,0)];return{drop:q.at(-1),tab,sig,trd,from:d,to:dates[Math.max(tab.last,0)],syn:j>=0&&synT&&d<=synT.to?{from:d.slice(0,4),to:synT.to.slice(0,4)}:null}};
 if(opts&&opts.mid)return{mid:midOwn(),dates,sigN:sig,trdN:trd};
 if(silent){const st=stats(sim.eqP,dates),ath0=e=>e.map((v,i)=>i==e.length-1?v-Math.max(0,v-100)*taxRate:v),bhA=altSyms.length>1?(()=>{const bs=altSyms.map(a=>buyHold(PB(a)));return bs[0].map((_,i)=>bs.reduce((q,b)=>q+b[i],0)/bs.length)})():(altSyms.length?buyHold(PB(altSyms[0])):null);
 return{st,pnl:sim.pnl,paid:sim.paid,trades:sim.trades,from:dates[0],to:dates.at(-1),n:dates.length,dates,e:sim.eqP,bhTrd:ath0(buyHold(P(trd))),bhSig:sig!=trd?ath0(buyHold(P(sig))):null,bhAlt:bhA?ath0(bhA):null,sigN:sig,trdN:trd}}

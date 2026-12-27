@@ -202,22 +202,27 @@ function dropSeries(fp, k) {
 }
 // 내린 폭의 구간 번호: 0 = 3% 이하, 1 = 10% 이하, 2 = 20% 이하, 3 = 30% 이하, 4 = 30% 넘게
 const winCell = d => WIN_E.filter(e => d > e).length;
-// drop[i] 를 본 다음 거래일 종가에 돈을 넣고 h 거래일 동안 규칙대로 한 결과를 구간별로 센다. 과거 기록이며 예측이 아니다
-// eq = 규칙대로 한 자산(simulateTargets 의 eq. 세금 0 으로 계산한 것이어야 앞선 매매의 세금이 섞이지 않는다), w = 그날 끝의 주식 비중(0~1), fee = 수수료
-// 넣는 날에는 그날의 비중만큼 사고 끝나는 날에는 남은 주식을 판다고 보아 수수료를 뺀다. 그 기간에 주식을 하루도 들지 않았으면 이익도 손해도 아니므로 세지 않는다
-// n = 날 수(이어진 날은 결과가 겹친다), w = 이익이었던 날 수, k = 그중 h 거래일 이상 서로 떨어진 사례 수(앞에서부터 셈), worst = 가장 나쁜 수익률. rows[구간][기간], all[기간] = 아무 날에나 샀을 때
-function winTable(eq, w, drop, fee) {
-  const f = fee || 0, hd = [0]; for (const v of w) hd.push(hd[hd.length - 1] + (v > 1e-9 ? 1 : 0)); // hd = 주식을 든 날의 누적 수
-  const mk = () => WIN_H.map(() => ({ n: 0, w: 0, k: 0, worst: NaN, last: -Infinity })), rows = [0, ...WIN_E].map(mk), all = mk();
-  WIN_H.forEach((h, j) => {
-    for (let i = 0; i + h + 1 < eq.length; i++) {
-      const a0 = i + 1, b0 = a0 + h; if (!(drop[i] >= 0) || hd[b0] === hd[a0]) continue;
-      const r = eq[b0] / eq[a0] * (1 - f * w[a0]) * (1 - f * w[b0]) - 1;
-      for (const a of [rows[winCell(drop[i])][j], all[j]]) { a.n++; if (r > 0) a.w++; if (!(r >= a.worst)) a.worst = r; if (i - a.last >= h) { a.k++; a.last = i; } }
-    }
-  });
-  for (const r of [...rows, all]) for (const a of r) delete a.last;
-  return { rows, all };
+// drop[i] 를 본 다음 거래일(산 날) 종가에 돈을 넣고 h 거래일 동안 규칙대로 한 결과를 센다. 과거 기록이며 예측이 아니다
+// 모든 기간을 같은 날들로 센다: 산 날에 규칙이 주식을 들고 있었고, 가장 긴 기간(3년)의 결과까지 나온 날만 쓴다. 그래서 한 줄의 날 수 n 은 기간과 상관없이 같다
+// eq = 규칙대로 한 자산(simulateTargets 의 eq. 세금 0 으로 계산한 것이어야 앞선 매매의 세금이 섞이지 않는다), w = 그날 끝의 주식 비중(0~1), fee = 수수료(사는 날과 끝나는 날의 비중만큼 뺀다), dates = 'YYYY-MM-DD'
+// 칸 { n: 날 수, w: 이익이었던 날 수, k: 그중 h 거래일 이상 서로 떨어진 날 수(앞에서부터 셈), worst: 가장 나쁜 수익률 }
+// rows[내린 폭 구간][기간] = 시기 구분 없음, eras = [{ y: 5년 묶음의 첫 해, r: [기간] }] = 가격 구분 없음, all[기간] = 전체, first·last = 처음·마지막으로 산 날의 번호(없으면 -1)
+const ERA_Y = 5;
+function winTable(eq, w, drop, fee, dates) {
+  const mk = () => WIN_H.map(() => ({ n: 0, w: 0, k: 0, worst: NaN, last: -Infinity })), f = fee || 0, H = Math.max(...WIN_H);
+  const rows = [0, ...WIN_E].map(mk), all = mk(), eras = []; let first = -1, last = -1;
+  for (let i = 0, a0 = 1; a0 + H < eq.length; i++, a0++) {
+    if (!(drop[i] >= 0) || !(w[a0] > 1e-9)) continue;
+    if (first < 0) first = a0; last = a0;
+    const y = Math.floor(+dates[a0].slice(0, 4) / ERA_Y) * ERA_Y; if (!eras.length || eras[eras.length - 1].y !== y) eras.push({ y, r: mk() });
+    const to = [rows[winCell(drop[i])], eras[eras.length - 1].r, all];
+    WIN_H.forEach((h, j) => {
+      const b0 = a0 + h, r = eq[b0] / eq[a0] * (1 - f * w[a0]) * (1 - f * w[b0]) - 1;
+      for (const g of to) { const a = g[j]; a.n++; if (r > 0) a.w++; if (!(r >= a.worst)) a.worst = r; if (a0 - a.last >= h) { a.k++; a.last = a0; } }
+    });
+  }
+  for (const r of [...rows, ...eras.map(e => e.r), all]) for (const a of r) delete a.last;
+  return { rows, eras, all, first, last };
 }
 // r = { ty:'ma'|'roc'|'hv'|'vote', n, th } (vote 는 n = VOTE_N 고정, th 안 씀)
 const ruleFlags = (px, r) => r.ty === 'vote' ? levelFlags(voteSeries(px), 0.5 - 1e-9) : r.ty === 'roc' ? levelFlags(rocSeries(px, r.n), 0) : r.ty === 'hv' ? levelFlags(hvSeries(px, r.n), r.th) : crossFlags(px, r.n);
@@ -332,4 +337,4 @@ function statsLite(e, yrs) {
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
-if (typeof module !== 'undefined') module.exports = { dropSeries, winCell, winTable, WIN_H, voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
+if (typeof module !== 'undefined') module.exports = { dropSeries, winCell, winTable, WIN_H, ERA_Y, voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
