@@ -204,25 +204,30 @@ function dropSeries(fp, k) {
 const winCell = d => WIN_E.filter(e => d > e).length;
 // drop[i] 를 본 다음 거래일(산 날) 종가에 돈을 넣고 h 거래일 동안 규칙대로 한 결과를 센다. 과거 기록이며 예측이 아니다
 // 모든 기간을 같은 날들로 센다: 산 날에 규칙이 주식을 들고 있었고, 가장 긴 기간(3년)의 결과까지 나온 날만 쓴다. 그래서 한 줄의 날 수 n 은 기간과 상관없이 같다
-// eq = 규칙대로 한 자산(simulateTargets 의 eq. 세금 0 으로 계산한 것이어야 앞선 매매의 세금이 섞이지 않는다), w = 그날 끝의 주식 비중(0~1), fee = 수수료(사는 날과 끝나는 날의 비중만큼 뺀다), dates = 'YYYY-MM-DD'
+// eq = 규칙대로 한 자산(simulateTargets 의 eq. 세금 0 으로 계산한 것이어야 앞선 매매의 세금이 섞이지 않는다), w = 그날 끝의 주식 비중(0~1), fee = 수수료(사는 날과 끝나는 날의 비중만큼 뺀다)
 // 칸 { n: 날 수, w: 이익이었던 날 수, k: 그중 h 거래일 이상 서로 떨어진 날 수(앞에서부터 셈), worst: 가장 나쁜 수익률 }
-// rows[내린 폭 구간][기간] = 시기 구분 없음, eras = [{ y: 5년 묶음의 첫 해, r: [기간] }] = 가격 구분 없음, all[기간] = 전체, first·last = 처음·마지막으로 산 날의 번호(없으면 -1)
-const ERA_Y = 5;
-function winTable(eq, w, drop, fee, dates) {
+// rows[내린 폭 구간][기간], all[기간] = 전체. 모든 날을 센 값
+// once = { rows[구간], all } = 같은 시기를 하나로 센 값 { n: 시기 수, p[기간]: 승률 }. 같은 구간에서 처음 산 날부터 ONE_D 거래일(1년) 안에 산 날들이 한 시기이고, 그 안의 이익 비율을 평균해 시기마다 같은 무게로 센다
+// (시기의 첫날만 세면 세는 시작점에 따라 승률이 20%p 까지 흔들려서 평균을 쓴다). first·last = 처음·마지막으로 산 날의 번호(없으면 -1)
+const ONE_D = 252;
+function winTable(eq, w, drop, fee) {
   const mk = () => WIN_H.map(() => ({ n: 0, w: 0, k: 0, worst: NaN, last: -Infinity })), f = fee || 0, H = Math.max(...WIN_H);
-  const rows = [0, ...WIN_E].map(mk), all = mk(), eras = []; let first = -1, last = -1;
+  const rows = [0, ...WIN_E].map(mk), all = mk(), on = [...rows, all].map(() => ({ n: 0, st: -Infinity, d: 0, w: WIN_H.map(() => 0), p: WIN_H.map(() => 0) })); let first = -1, last = -1;
+  const shut = o => { if (o.d) o.w.forEach((v, j) => { o.p[j] += v / o.d; o.w[j] = 0; }); o.d = 0; }; // 한 시기를 닫고 그 시기의 이익 비율을 더한다
   for (let i = 0, a0 = 1; a0 + H < eq.length; i++, a0++) {
     if (!(drop[i] >= 0) || !(w[a0] > 1e-9)) continue;
     if (first < 0) first = a0; last = a0;
-    const y = Math.floor(+dates[a0].slice(0, 4) / ERA_Y) * ERA_Y; if (!eras.length || eras[eras.length - 1].y !== y) eras.push({ y, r: mk() });
-    const to = [rows[winCell(drop[i])], eras[eras.length - 1].r, all];
+    const c = winCell(drop[i]), to = [rows[c], all], ts = [on[c], on[rows.length]];
+    for (const o of ts) { if (a0 - o.st >= ONE_D) { shut(o); o.st = a0; o.n++; } o.d++; }
     WIN_H.forEach((h, j) => {
       const b0 = a0 + h, r = eq[b0] / eq[a0] * (1 - f * w[a0]) * (1 - f * w[b0]) - 1;
       for (const g of to) { const a = g[j]; a.n++; if (r > 0) a.w++; if (!(r >= a.worst)) a.worst = r; if (a0 - a.last >= h) { a.k++; a.last = a0; } }
+      if (r > 0) for (const o of ts) o.w[j]++;
     });
   }
-  for (const r of [...rows, ...eras.map(e => e.r), all]) for (const a of r) delete a.last;
-  return { rows, eras, all, first, last };
+  const end = o => { shut(o); return { n: o.n, p: o.p.map(v => v / o.n) }; }; // 시기가 없으면 p 는 NaN
+  for (const r of [...rows, all]) for (const a of r) delete a.last;
+  return { rows, all, once: { rows: rows.map((_, i) => end(on[i])), all: end(on[rows.length]) }, first, last };
 }
 // r = { ty:'ma'|'roc'|'hv'|'vote', n, th } (vote 는 n = VOTE_N 고정, th 안 씀)
 const ruleFlags = (px, r) => r.ty === 'vote' ? levelFlags(voteSeries(px), 0.5 - 1e-9) : r.ty === 'roc' ? levelFlags(rocSeries(px, r.n), 0) : r.ty === 'hv' ? levelFlags(hvSeries(px, r.n), r.th) : crossFlags(px, r.n);
@@ -337,4 +342,4 @@ function statsLite(e, yrs) {
   return { tot: e[n - 1] / 100 - 1, cagr: cg, mdd, sh: sd ? m / sd * Math.sqrt(252) : 0, ca: cg / Math.max(Math.abs(mdd), 1e-6) };
 }
 
-if (typeof module !== 'undefined') module.exports = { dropSeries, winCell, winTable, WIN_H, ERA_Y, voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
+if (typeof module !== 'undefined') module.exports = { dropSeries, winCell, winTable, WIN_H, ONE_D, voteSeries, voteNow, FLIP, VOTE_N, VOTE_EXTRA, synthRows, simulateTargets, rocSeries, hvSeries, ruleFlags, ruleNeed, hvScale, hvEvents, atrSeries, brakeSeries, brakeNeed, brakeFlags, brakeEvents, peakDrop, peakBlock, peakEvents, makeTaxer, yearlyPnl, interestFactors, yearsOf, statsLite, crossFlags, ma, buyHold, stats, eqPay };
